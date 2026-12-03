@@ -2,7 +2,10 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   Huella Verde SV - Infraestructura de alta disponibilidad: VPC en 2 zonas,
   CloudFront (CDN + cache) con AWS WAF, Application Load Balancer, Auto Scaling
-  de EC2 y Amazon RDS PostgreSQL con respaldos. Region: us-east-1.
+  de EC2 y Amazon RDS PostgreSQL con respaldos.
+  En us-east-1 CloudFront es la puerta de entrada (WAF en CloudFront). En otra
+  region (p. ej. us-east-2) el dominio apunta al balanceador (WAF regional en el
+  ALB) y CloudFront sirve los archivos estaticos como CDN.
 
 Metadata:
   AWS::CloudFormation::Interface:
@@ -109,8 +112,8 @@ Parameters:
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
   LabInstanceProfile:
     Type: String
-    Default: LabInstanceProfile
-    Description: Perfil de instancia existente (en AWS Academy se llama LabInstanceProfile).
+    Default: ""
+    Description: Perfil de instancia existente. En AWS Academy Learner Lab escriba LabInstanceProfile. Vacio = la plantilla crea su propio rol (cuenta normal de AWS).
   CloudFrontPrefixList:
     Type: String
     Default: pl-3b927c52
@@ -122,6 +125,20 @@ Conditions:
   UseBackup: !Equals [!Ref EnableAwsBackup, "true"]
   HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
   IsMultiAZ: !Equals [!Ref DBMultiAZ, "true"]
+  CreateIam: !Equals [!Ref LabInstanceProfile, ""]
+  Edge: !Equals [!Ref AWS::Region, us-east-1]
+  Regional: !Not [!Condition Edge]
+  EdgeWithDomain: !And [!Condition Edge, !Condition HasDomain]
+  RegionalWAF: !And [!Condition UseWAF, !Condition Regional]
+  EdgeWAF: !And [!Condition UseWAF, !Condition Edge]
+  CreateBackupRole: !And [!Condition UseBackup, !Condition CreateIam]
+
+Rules:
+  DominioObligatorioFueraDeUsEast1:
+    RuleCondition: !Not [!Equals [!Ref AWS::Region, us-east-1]]
+    Assertions:
+      - Assert: !And [!Not [!Equals [!Ref HostedZoneId, ""]], !Not [!Equals [!Ref DomainName, ""]]]
+        AssertDescription: Fuera de us-east-1 se requiere dominio (HostedZoneId y DomainName) para el HTTPS del balanceador.
 
 Resources:
   # ------------------------------------------------------------------ Red
@@ -202,14 +219,17 @@ Resources:
   ALBSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: Balanceador - solo acepta trafico de los servidores de CloudFront
+      GroupDescription: Balanceador - en us-east-1 solo CloudFront; en otras regiones HTTP/HTTPS publico (protegido por WAF)
       VpcId: !Ref VPC
-      SecurityGroupIngress:
-        - IpProtocol: tcp
-          FromPort: 80
-          ToPort: 443
-          SourcePrefixListId: !Ref CloudFrontPrefixList
-          Description: CloudFront origin-facing
+      SecurityGroupIngress: !If
+        - Edge
+        - - IpProtocol: tcp
+            FromPort: 80
+            ToPort: 443
+            SourcePrefixListId: !Ref CloudFrontPrefixList
+            Description: CloudFront origin-facing
+        - - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS publico}
+          - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: Redireccion a HTTPS}
       Tags: [{Key: Name, Value: huellaverde-sg-alb}]
 
   AppSecurityGroup:
@@ -308,12 +328,16 @@ Resources:
       LoadBalancerArn: !Ref LoadBalancer
       Port: 80
       Protocol: HTTP
-      DefaultActions:
-        - Type: fixed-response
-          FixedResponseConfig: {StatusCode: "403", ContentType: text/plain, MessageBody: "Acceso directo no permitido"}
+      DefaultActions: !If
+        - Edge
+        - - Type: fixed-response
+            FixedResponseConfig: {StatusCode: "403", ContentType: text/plain, MessageBody: "Acceso directo no permitido"}
+        - - Type: redirect
+            RedirectConfig: {Protocol: HTTPS, Port: "443", StatusCode: HTTP_301}
 
   HttpListenerRule:
     Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Condition: Edge
     Properties:
       ListenerArn: !Ref HttpListener
       Priority: 1
@@ -332,13 +356,15 @@ Resources:
       Protocol: HTTPS
       SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
       Certificates: [{CertificateArn: !Ref Certificate}]
-      DefaultActions:
-        - Type: fixed-response
-          FixedResponseConfig: {StatusCode: "403", ContentType: text/plain, MessageBody: "Acceso directo no permitido"}
+      DefaultActions: !If
+        - Edge
+        - - Type: fixed-response
+            FixedResponseConfig: {StatusCode: "403", ContentType: text/plain, MessageBody: "Acceso directo no permitido"}
+        - - {Type: forward, TargetGroupArn: !Ref TargetGroup}
 
   HttpsListenerRule:
     Type: AWS::ElasticLoadBalancingV2::ListenerRule
-    Condition: HasDomain
+    Condition: EdgeWithDomain
     Properties:
       ListenerArn: !Ref HttpsListener
       Priority: 1
@@ -378,8 +404,8 @@ Resources:
       Name: !Sub "${SiteSubdomain}.${DomainName}"
       Type: A
       AliasTarget:
-        DNSName: !GetAtt CDN.DomainName
-        HostedZoneId: Z2FDTNDATAQYW2   # zona fija de todas las distribuciones CloudFront
+        DNSName: !If [Edge, !GetAtt CDN.DomainName, !GetAtt LoadBalancer.DNSName]
+        HostedZoneId: !If [Edge, Z2FDTNDATAQYW2, !GetAtt LoadBalancer.CanonicalHostedZoneID]   # Z2FDTNDATAQYW2 = zona fija de CloudFront
 
   ApexDnsRecord:
     Type: AWS::Route53::RecordSet
@@ -389,8 +415,8 @@ Resources:
       Name: !Ref DomainName
       Type: A
       AliasTarget:
-        DNSName: !GetAtt CDN.DomainName
-        HostedZoneId: Z2FDTNDATAQYW2
+        DNSName: !If [Edge, !GetAtt CDN.DomainName, !GetAtt LoadBalancer.DNSName]
+        HostedZoneId: !If [Edge, Z2FDTNDATAQYW2, !GetAtt LoadBalancer.CanonicalHostedZoneID]
 
   # ------------------------------------------------------------- AWS WAF
   WebACL:
@@ -398,7 +424,7 @@ Resources:
     Condition: UseWAF
     Properties:
       Name: huellaverde-waf
-      Scope: CLOUDFRONT
+      Scope: !If [Edge, CLOUDFRONT, REGIONAL]
       DefaultAction: {Allow: {}}
       VisibilityConfig: {SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: huellaverde-waf}
       Rules:
@@ -446,6 +472,13 @@ Resources:
           Statement:
             ManagedRuleGroupStatement: {VendorName: AWS, Name: AWSManagedRulesSQLiRuleSet}
           VisibilityConfig: {SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: sqli}
+
+  WebACLAssociation:
+    Type: AWS::WAFv2::WebACLAssociation
+    Condition: RegionalWAF
+    Properties:
+      ResourceArn: !Ref LoadBalancer
+      WebACLArn: !GetAtt WebACL.Arn
 
   # --------------------------------------------------- CloudFront (CDN)
   # Politica de cache para la API publica: respeta el Cache-Control que
@@ -501,13 +534,13 @@ Resources:
         HttpVersion: http2and3
         IPV6Enabled: true
         PriceClass: PriceClass_100
-        WebACLId: !If [UseWAF, !GetAtt WebACL.Arn, !Ref AWS::NoValue]
+        WebACLId: !If [EdgeWAF, !GetAtt WebACL.Arn, !Ref AWS::NoValue]
         Aliases: !If
-          - HasDomain
+          - EdgeWithDomain
           - [!Sub "${SiteSubdomain}.${DomainName}", !Ref DomainName]
           - !Ref AWS::NoValue
         ViewerCertificate: !If
-          - HasDomain
+          - EdgeWithDomain
           - {AcmCertificateArn: !Ref Certificate, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021}
           - {CloudFrontDefaultCertificate: true}
         Origins:
@@ -554,6 +587,39 @@ Resources:
             CachePolicyId: !Ref ApiCachePolicy
             ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
 
+  # ------------------------------------------- Permisos (cuenta normal de AWS)
+  # Rol minimo para los servidores: Session Manager (administrar sin SSH) y
+  # envio de metricas/logs a CloudWatch. En Learner Lab se usa LabInstanceProfile.
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Condition: CreateIam
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - {Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+        - arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Condition: CreateIam
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  BackupRole:
+    Type: AWS::IAM::Role
+    Condition: CreateBackupRole
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - {Effect: Allow, Principal: {Service: backup.amazonaws.com}, Action: sts:AssumeRole}
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup
+        - arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForRestores
+
   # ------------------------------------------- Servidores y autoescalado
   LaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
@@ -562,7 +628,7 @@ Resources:
       LaunchTemplateData:
         ImageId: !Ref LatestAmiId
         InstanceType: !Ref InstanceType
-        IamInstanceProfile: {Name: !Ref LabInstanceProfile}
+        IamInstanceProfile: {Name: !If [CreateIam, !Ref InstanceProfile, !Ref LabInstanceProfile]}
         SecurityGroupIds: [!Ref AppSecurityGroup]
         MetadataOptions: {HttpTokens: required, HttpEndpoint: enabled}
         Monitoring: {Enabled: true}
@@ -594,9 +660,10 @@ Resources:
               cat > /opt/huellaverde/env <<EOF
               DJANGO_SECRET_KEY=${DjangoSecretKey}
               DJANGO_DEBUG=false
-              DJANGO_ALLOWED_HOSTS=${SiteHost},${DomainOrNone},${LoadBalancer.DNSName},$IP,localhost
+              DJANGO_ALLOWED_HOSTS=${SiteHost},${DomainOrNone},${OriginHost},${CDN.DomainName},${LoadBalancer.DNSName},$IP,localhost
               DJANGO_CSRF_TRUSTED_ORIGINS=https://${SiteHost},https://${DomainOrNone}
               SITE_URL=https://${SiteHost}
+              STATIC_URL=${StaticUrl}
               DATABASE_URL=postgres://hvadmin:${DBPassword}@${Database.Endpoint.Address}:5432/huellaverde
               DEMO_PASSWORD=${DemoPassword}
               INSTANCE_ID=$IID
@@ -630,6 +697,12 @@ Resources:
               events { worker_connections 1024; }
               http {
                 include /etc/nginx/mime.types;
+                # Protocolo que uso el visitante: CloudFront lo indica en su encabezado;
+                # si la peticion llega directo del balanceador, se usa X-Forwarded-Proto.
+                map $http_cloudfront_forwarded_proto $proto_visitante {
+                  "" $http_x_forwarded_proto;
+                  default $http_cloudfront_forwarded_proto;
+                }
                 server_tokens off;
                 client_max_body_size 5m;
                 gzip on;
@@ -640,7 +713,7 @@ Resources:
                     proxy_pass http://127.0.0.1:8000;
                     proxy_set_header Host $host;
                     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-                    proxy_set_header CloudFront-Forwarded-Proto $http_cloudfront_forwarded_proto;
+                    proxy_set_header X-Forwarded-Proto $proto_visitante;
                     proxy_read_timeout 30s;
                   }
                 }
@@ -652,7 +725,9 @@ Resources:
               for i in $(seq 1 30); do curl -sf http://localhost/health/ && break; sleep 2; done
               senal 0
             - SiteHost: !If [HasDomain, !Sub "${SiteSubdomain}.${DomainName}", !GetAtt CDN.DomainName]
+              StaticUrl: !If [Edge, /static/, !Sub "https://${CDN.DomainName}/static/"]
               DomainOrNone: !If [HasDomain, !Ref DomainName, localhost]
+              OriginHost: !If [HasDomain, !Sub "origin.${DomainName}", localhost]
 
   AutoScalingGroup:
     Type: AWS::AutoScaling::AutoScalingGroup
@@ -717,7 +792,7 @@ Resources:
       BackupPlanId: !Ref BackupPlan
       BackupSelection:
         SelectionName: base-de-datos
-        IamRoleArn: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+        IamRoleArn: !If [CreateIam, !GetAtt BackupRole.Arn, !Sub "arn:aws:iam::${AWS::AccountId}:role/LabRole"]
         Resources: [!Sub "arn:aws:rds:${AWS::Region}:${AWS::AccountId}:db:huellaverde-db"]
 
   # --------------------------------------------------------- Monitoreo
@@ -776,14 +851,14 @@ Resources:
 
 Outputs:
   SitioWeb:
-    Description: URL publica (HTTPS a traves de CloudFront)
+    Description: URL publica (HTTPS)
     Value: !If [HasDomain, !Sub "https://${SiteSubdomain}.${DomainName}", !Sub "https://${CDN.DomainName}"]
   CloudFrontDominio:
     Value: !GetAtt CDN.DomainName
   CloudFrontId:
     Value: !Ref CDN
   BalanceadorDNS:
-    Description: Acceso directo al balanceador (debe responder 403)
+    Description: En us-east-1 el acceso directo debe responder 403
     Value: !Sub "http://${LoadBalancer.DNSName}"
   BaseDeDatos:
     Value: !GetAtt Database.Endpoint.Address

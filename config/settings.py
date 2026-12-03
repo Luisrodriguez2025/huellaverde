@@ -6,6 +6,7 @@ así el mismo código corre en tu computadora y en las instancias EC2 del
 grupo de autoescalado sin modificarse (principio "12-factor").
 """
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
@@ -116,7 +117,8 @@ TIME_ZONE = "America/El_Salvador"
 USE_I18N = True
 USE_TZ = True
 
-STATIC_URL = "/static/"
+# En AWS puede apuntar a la CDN (https://dxxxx.cloudfront.net/static/).
+STATIC_URL = os.environ.get("STATIC_URL", "/static/")
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 # WhiteNoise genera nombres con hash (app.3f9a1c.css) y los sirve con
@@ -127,13 +129,15 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
 WHITENOISE_MAX_AGE = 31536000
+if "test" in sys.argv:  # las pruebas no necesitan ejecutar collectstatic antes
+    STORAGES["staticfiles"] = {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # ---- Seguridad ------------------------------------------------------------
-# El HTTPS termina en CloudFront y viaja cifrado hasta el balanceador.
-# CloudFront nos avisa con este encabezado que el visitante usó HTTPS.
-SECURE_PROXY_SSL_HEADER = ("HTTP_CLOUDFRONT_FORWARDED_PROTO", "https")
+# El HTTPS termina en CloudFront o en el balanceador. nginx nos pasa en
+# X-Forwarded-Proto el protocolo que usó el visitante.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True

@@ -1,0 +1,127 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:#fff}
+svg text{font-family:inherit}
+</style></head><body>
+<svg id="d" width="1600" height="1000" viewBox="0 0 1600 1000" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10z" fill="#37474f"/></marker>
+ <style>
+  .t{font-size:17px;font-weight:700;fill:#1b2a33}.s{font-size:13px;fill:#4a5560}.lbl{font-size:12.5px;fill:#37474f;font-weight:600}
+  .ln{stroke:#37474f;stroke-width:2;fill:none;marker-end:url(#a)}.dl{stroke:#8a96a0;stroke-width:1.6;stroke-dasharray:6 5;fill:none;marker-end:url(#a)}
+ </style>
+</defs>
+<text x="40" y="44" style="font-size:26px;font-weight:800;fill:#1f6f4a">Huella Verde SV — Arquitectura en AWS (us-east-1)</text>
+<text x="40" y="70" class="s">Alta disponibilidad en 2 zonas · Seguridad en capas · CDN y caché · Infraestructura como código (CloudFormation)</text>
+
+<!-- usuarios -->
+<rect x="40" y="120" width="190" height="110" rx="14" fill="#f3f6f8" stroke="#90a4ae"/>
+<text x="135" y="160" text-anchor="middle" class="t">Usuarios</text>
+<text x="135" y="182" text-anchor="middle" class="s">Estudiantes · ONG</text>
+<text x="135" y="200" text-anchor="middle" class="s">Coordinadores · Admin</text>
+<text x="135" y="218" text-anchor="middle" class="s">(navegador / celular)</text>
+
+<rect x="40" y="270" width="190" height="80" rx="14" fill="#f3f6f8" stroke="#90a4ae"/>
+<text x="135" y="303" text-anchor="middle" class="t">Sistemas de la U.</text>
+<text x="135" y="324" text-anchor="middle" class="s">consumen la API REST</text>
+
+<!-- Route53 -->
+<rect x="300" y="110" width="200" height="80" rx="12" fill="#ede7f6" stroke="#7e57c2"/>
+<text x="400" y="143" text-anchor="middle" class="t">Route 53</text>
+<text x="400" y="165" text-anchor="middle" class="s">DNS www.dominio</text>
+<rect x="300" y="210" width="200" height="80" rx="12" fill="#fce4ec" stroke="#d81b60"/>
+<text x="400" y="243" text-anchor="middle" class="t">ACM</text>
+<text x="400" y="265" text-anchor="middle" class="s">certificado TLS (HTTPS)</text>
+
+<!-- CloudFront + WAF -->
+<rect x="560" y="105" width="300" height="200" rx="14" fill="#ede7f6" stroke="#5e35b1" stroke-width="2"/>
+<text x="710" y="137" text-anchor="middle" class="t">Amazon CloudFront (CDN)</text>
+<text x="710" y="160" text-anchor="middle" class="s">HTTPS · HTTP/2-3 · compresión</text>
+<text x="580" y="190" class="s">• /static/* → caché 1 año</text>
+<text x="580" y="210" class="s">• /api/v1/impacto, actividades → 60 s</text>
+<text x="580" y="230" class="s">• resto → sin caché (dinámico)</text>
+<rect x="580" y="245" width="260" height="46" rx="10" fill="#ffebee" stroke="#e53935"/>
+<text x="710" y="266" text-anchor="middle" class="lbl">AWS WAF: OWASP · SQLi · IP mala</text>
+<text x="710" y="283" text-anchor="middle" class="lbl">reputación · límite por IP / login</text>
+
+<!-- GitHub -->
+<rect x="1330" y="110" width="230" height="90" rx="14" fill="#f3f6f8" stroke="#455a64"/>
+<text x="1445" y="145" text-anchor="middle" class="t">GitHub (Git)</text>
+<text x="1445" y="167" text-anchor="middle" class="s">código fuente y versiones;</text>
+<text x="1445" y="185" text-anchor="middle" class="s">cada servidor hace git clone</text>
+<rect x="1330" y="220" width="230" height="80" rx="14" fill="#fff8e1" stroke="#f9a825"/>
+<text x="1445" y="252" text-anchor="middle" class="t">CloudFormation</text>
+<text x="1445" y="274" text-anchor="middle" class="s">toda la infraestructura</text>
+
+<!-- VPC -->
+<rect x="300" y="350" width="1260" height="610" rx="18" fill="#f1f8f4" stroke="#2e7d32" stroke-width="2" stroke-dasharray="10 6"/>
+<text x="325" y="380" style="font-size:16px;font-weight:700;fill:#2e7d32">VPC 10.20.0.0/16</text>
+
+<!-- AZ A / B -->
+<rect x="330" y="470" width="580" height="465" rx="14" fill="#fff" stroke="#81c784"/>
+<text x="350" y="496" style="font-size:14px;font-weight:700;fill:#388e3c">Zona de disponibilidad A (us-east-1a)</text>
+<rect x="950" y="470" width="580" height="465" rx="14" fill="#fff" stroke="#81c784"/>
+<text x="970" y="496" style="font-size:14px;font-weight:700;fill:#388e3c">Zona de disponibilidad B (us-east-1b)</text>
+
+<!-- ALB -->
+<rect x="700" y="395" width="460" height="62" rx="12" fill="#e3f2fd" stroke="#1e88e5" stroke-width="2"/>
+<text x="930" y="421" text-anchor="middle" class="t">Application Load Balancer (2 zonas)</text>
+<text x="930" y="443" text-anchor="middle" class="s">solo acepta CloudFront + encabezado secreto · health check /health/</text>
+
+<!-- subnets publicas -->
+<rect x="355" y="515" width="530" height="190" rx="12" fill="#e8f5e9" stroke="#a5d6a7"/>
+<text x="370" y="537" class="s" style="font-weight:700">Subred pública 10.20.1.0/24</text>
+<rect x="975" y="515" width="530" height="190" rx="12" fill="#e8f5e9" stroke="#a5d6a7"/>
+<text x="990" y="537" class="s" style="font-weight:700">Subred pública 10.20.2.0/24</text>
+<rect x="470" y="555" width="300" height="130" rx="12" fill="#fff3e0" stroke="#fb8c00" stroke-width="2"/>
+<text x="620" y="588" text-anchor="middle" class="t">EC2 t3.micro</text>
+<text x="620" y="610" text-anchor="middle" class="s">nginx + gunicorn + Django</text>
+<text x="620" y="630" text-anchor="middle" class="s">Amazon Linux 2023</text>
+<text x="620" y="650" text-anchor="middle" class="s">sin SSH (Session Manager)</text>
+<rect x="1090" y="555" width="300" height="130" rx="12" fill="#fff3e0" stroke="#fb8c00" stroke-width="2"/>
+<text x="1240" y="588" text-anchor="middle" class="t">EC2 t3.micro</text>
+<text x="1240" y="610" text-anchor="middle" class="s">nginx + gunicorn + Django</text>
+<text x="1240" y="630" text-anchor="middle" class="s">Amazon Linux 2023</text>
+<text x="1240" y="650" text-anchor="middle" class="s">sin SSH (Session Manager)</text>
+<rect x="760" y="712" width="340" height="44" rx="10" fill="#fff3e0" stroke="#fb8c00" stroke-dasharray="6 4"/>
+<text x="930" y="739" text-anchor="middle" class="lbl">Auto Scaling Group: 2–4 instancias · CPU objetivo 50 %</text>
+
+<!-- subnets privadas -->
+<rect x="355" y="770" width="530" height="145" rx="12" fill="#e3f2fd" stroke="#90caf9"/>
+<text x="370" y="792" class="s" style="font-weight:700">Subred privada 10.20.11.0/24</text>
+<rect x="975" y="770" width="530" height="145" rx="12" fill="#e3f2fd" stroke="#90caf9"/>
+<text x="990" y="792" class="s" style="font-weight:700">Subred privada 10.20.12.0/24</text>
+<rect x="470" y="805" width="300" height="95" rx="12" fill="#e8eaf6" stroke="#3949ab" stroke-width="2"/>
+<text x="620" y="837" text-anchor="middle" class="t">RDS PostgreSQL (primaria)</text>
+<text x="620" y="859" text-anchor="middle" class="s">cifrada · respaldo diario 7 días</text>
+<text x="620" y="879" text-anchor="middle" class="s">recuperación a un punto en el tiempo</text>
+<rect x="1090" y="805" width="300" height="95" rx="12" fill="#e8eaf6" stroke="#3949ab" stroke-dasharray="7 5"/>
+<text x="1240" y="837" text-anchor="middle" class="t">RDS standby (Multi-AZ)</text>
+<text x="1240" y="859" text-anchor="middle" class="s">conmutación automática</text>
+<text x="1240" y="879" text-anchor="middle" class="s">(producción)</text>
+
+<!-- DR -->
+<rect x="40" y="420" width="230" height="130" rx="14" fill="#fff8e1" stroke="#f9a825"/>
+<text x="155" y="452" text-anchor="middle" class="t">Respaldo / DR</text>
+<text x="155" y="474" text-anchor="middle" class="s">Snapshots de RDS</text>
+<text x="155" y="494" text-anchor="middle" class="s">AWS Backup (35 días)</text>
+<text x="155" y="514" text-anchor="middle" class="s">copia a us-west-2</text>
+<rect x="40" y="580" width="230" height="110" rx="14" fill="#fce4ec" stroke="#d81b60"/>
+<text x="155" y="612" text-anchor="middle" class="t">CloudWatch</text>
+<text x="155" y="634" text-anchor="middle" class="s">métricas y alarmas:</text>
+<text x="155" y="654" text-anchor="middle" class="s">salud, 5xx, CPU BD</text>
+
+<!-- flechas -->
+<path class="ln" d="M230 150 C 300 85, 470 85, 555 140"/><text x="330" y="92" class="lbl">HTTPS (www.dominio)</text>
+<path class="ln" d="M230 310 L555 270"/>
+<path class="dl" d="M400 190 L400 210"/>
+<path class="dl" d="M500 250 L555 250"/>
+<path class="ln" d="M860 230 C 930 260, 930 330, 930 392"/><text x="940" y="330" class="lbl">HTTPS + X-Origin-Verify</text>
+<path class="ln" d="M820 457 L660 552"/>
+<path class="ln" d="M1040 457 L1180 552"/>
+<path class="ln" d="M620 685 L620 802"/>
+<path class="ln" d="M1240 685 C 1240 760, 820 760, 720 802"/>
+<path class="dl" d="M770 852 L1087 852"/><text x="860" y="845" class="lbl">replicación síncrona</text>
+<path class="dl" d="M470 852 C 380 852, 300 600, 272 520"/>
+<path class="dl" d="M1330 175 C 1250 230, 1290 450, 1300 552"/><text x="1215" y="470" class="lbl">git clone</text>
+<path class="dl" d="M1330 260 L1165 400"/>
+</svg></body></html>
