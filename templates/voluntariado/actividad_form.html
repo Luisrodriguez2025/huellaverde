@@ -21,7 +21,7 @@
 </form>
 {% endblock %}
 {% block scripts %}
-<script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+{% include "voluntariado/_leaflet.html" %}
 <script>
 document.querySelectorAll('form input, form textarea').forEach(i => i.classList.add('form-control'));
 document.querySelectorAll('form select').forEach(s => s.classList.add('form-select'));

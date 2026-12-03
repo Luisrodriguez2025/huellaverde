@@ -3,8 +3,20 @@
 Esta guía lleva la aplicación desde tu computadora hasta AWS, explicando **qué hace cada paso y por
 qué**. Tiempo estimado: 1 h de trabajo + 25–35 min de espera mientras AWS crea los recursos.
 
-> Supuesto: usan **AWS Academy Learner Lab** en la región **us-east-1 (N. Virginia)**. En Learner Lab
-> no se pueden crear roles IAM, por eso la plantilla usa el perfil existente `LabInstanceProfile`.
+> **Despliegue real del equipo:** cuenta de AWS con plan gratuito, región **us-east-2 (Ohio)**,
+> sitio en **https://www.huellaverde.atwppt.xyz** (subdominio delegado desde GoDaddy a Route 53),
+> repositorio **https://github.com/Luisrodriguez2025/huellaverde**. Los secretos se generaron en
+> CloudShell y están en `~/secretos.env` (no están en el repositorio).
+>
+> La plantilla funciona en dos modos según la región:
+> - **us-east-1:** CloudFront es la puerta de entrada y el WAF va en CloudFront; el balanceador solo
+>   acepta tráfico de CloudFront con un encabezado secreto.
+> - **Otra región (nuestro caso, us-east-2):** el dominio apunta al balanceador con HTTPS, el WAF va
+>   asociado al balanceador y CloudFront entrega los archivos estáticos (CSS, JS, fuentes, imágenes).
+>   Las cuentas del plan gratuito nuevo de AWS están fijadas a una región, por eso usamos este modo.
+>
+> En AWS Academy Learner Lab escriba `LabInstanceProfile` en el parámetro del mismo nombre (allí no se
+> pueden crear roles); en una cuenta normal déjelo vacío y la plantilla crea los roles.
 
 ---
 
@@ -41,7 +53,14 @@ requests* y hagan *merge* a `main`. El historial de commits es evidencia del req
 
 ---
 
-## 2. Dominio (recomendado)
+## 2. Dominio
+
+**Lo que hicimos:** el dominio `atwppt.xyz` está en GoDaddy y ya se usa para otras cosas, así que no
+cambiamos sus servidores DNS. Creamos en Route 53 la zona `huellaverde.atwppt.xyz` y en GoDaddy
+agregamos 4 registros **NS** con nombre `huellaverde` apuntando a los 4 servidores de esa zona. Eso
+*delega* solo el subdominio a AWS. En la plantilla: `DomainName=huellaverde.atwppt.xyz`.
+
+**Con un dominio nuevo:**
 
 El requisito dice "accesible a través de un dominio". Opción recomendada:
 

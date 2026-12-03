@@ -21,7 +21,7 @@
 {{ puntos|json_script:"puntos" }}
 {% endblock %}
 {% block scripts %}
-<script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+{% include "voluntariado/_leaflet.html" %}
 <script>
 const mapa = L.map('mapa').setView([13.75, -88.95], 8);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '&copy; OpenStreetMap'}).addTo(mapa);

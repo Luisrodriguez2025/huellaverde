@@ -47,7 +47,7 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+{% include "voluntariado/_leaflet.html" %}
 <script>
 const p = [{{ act.latitud|stringformat:"f" }}, {{ act.longitud|stringformat:"f" }}];
 const m = L.map('mapa').setView(p, 14);

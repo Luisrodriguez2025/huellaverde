@@ -1,0 +1,11 @@
+{% load static %}<script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+<script>
+// Los archivos estáticos llevan hash en el nombre y vienen de la CDN, así que
+// indicamos a Leaflet la URL exacta de cada ícono del marcador.
+L.Icon.Default.imagePath = '';
+L.Icon.Default.mergeOptions({
+  iconUrl: '{% static "vendor/leaflet/images/marker-icon.png" %}',
+  iconRetinaUrl: '{% static "vendor/leaflet/images/marker-icon-2x.png" %}',
+  shadowUrl: '{% static "vendor/leaflet/images/marker-shadow.png" %}'
+});
+</script>
