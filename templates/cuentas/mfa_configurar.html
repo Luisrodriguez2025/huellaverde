@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titulo %}Activar MFA{% endblock %}
+{% block contenido %}
+<div class="row justify-content-center"><div class="col-lg-8">
+  <div class="card shadow-sm"><div class="card-body p-4">
+    <h1 class="h4"><i class="bi bi-shield-lock text-hv"></i> Activa la autenticación multifactor</h1>
+    <p class="text-muted">Además de tu contraseña, pediremos un código que cambia cada 30 segundos y solo genera tu teléfono. Si alguien roba tu contraseña, no podrá entrar.</p>
+    <div class="row align-items-center g-4">
+      <div class="col-md-5 text-center qr-mfa">{{ qr|safe }}</div>
+      <div class="col-md-7">
+        <ol class="ps-3">
+          <li>Instala Google Authenticator, Microsoft Authenticator o Authy.</li>
+          <li>Toca <em>Agregar cuenta</em> y escanea el código QR.</li>
+          <li>Escribe el código de 6 dígitos que aparece en la app.</li>
+        </ol>
+        <p class="small text-muted mb-2">¿No puedes escanear? Ingresa esta clave manualmente:<br><code class="token">{{ secreto }}</code></p>
+        <form method="post">{% csrf_token %}
+          <div class="input-group">
+            <input class="form-control" name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" required>
+            <button class="btn btn-hv">Activar</button>
+          </div>
+          {% for e in form.codigo.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
+        </form>
+      </div>
+    </div>
+  </div></div>
+</div></div>
+{% endblock %}

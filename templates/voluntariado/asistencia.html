@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block titulo %}Registrar asistencia{% endblock %}
+{% block contenido %}
+<div class="row justify-content-center"><div class="col-md-6">
+  <div class="card shadow-sm"><div class="card-body p-4 text-center">
+    <i class="bi bi-qr-code-scan display-5 text-hv"></i>
+    <h1 class="h4 mt-2">{{ act.titulo }}</h1>
+    {% if not ins %}
+      <div class="alert alert-warning mt-3">No estás inscrito en esta actividad. <a href="{{ act.get_absolute_url }}">Ver actividad</a></div>
+    {% else %}
+      <p class="text-muted">Vamos a registrar tu {% if ins.entrada %}<strong>salida</strong>{% else %}<strong>entrada</strong>{% endif %}. Permite el acceso a tu ubicación para confirmar que estás en el lugar.</p>
+      <button id="btn" class="btn btn-hv btn-lg w-100"><i class="bi bi-geo-alt"></i> Confirmar asistencia</button>
+      <div id="resultado" class="mt-3"></div>
+    {% endif %}
+  </div></div>
+</div></div>
+{% endblock %}
+{% block scripts %}
+{% if ins %}
+<script>
+const btn = document.getElementById('btn'), res = document.getElementById('resultado');
+function enviar(lat, lng) {
+  const datos = new FormData();
+  datos.append('token', '{{ token|escapejs }}');
+  if (lat !== null) { datos.append('lat', lat); datos.append('lng', lng); }
+  fetch(window.location.pathname, {method: 'POST', body: datos, headers: {'X-CSRFToken': '{{ csrf_token }}'}})
+    .then(r => r.json()).then(j => {
+      res.className = 'mt-3 alert ' + (j.ok ? (j.en_rango ? 'alert-success' : 'alert-warning') : 'alert-danger');
+      res.textContent = j.mensaje;
+      if (j.ok) btn.remove(); else btn.disabled = false;
+    }).catch(() => { res.className='mt-3 alert alert-danger'; res.textContent='Error de conexión. Intenta de nuevo.'; btn.disabled=false; });
+}
+btn.addEventListener('click', () => {
+  btn.disabled = true; res.className = 'mt-3 text-muted'; res.textContent = 'Obteniendo tu ubicación…';
+  if (!navigator.geolocation) return enviar(null, null);
+  navigator.geolocation.getCurrentPosition(
+    p => enviar(p.coords.latitude, p.coords.longitude),
+    () => enviar(null, null),
+    {enableHighAccuracy: true, timeout: 10000}
+  );
+});
+</script>
+{% endif %}
+{% endblock %}

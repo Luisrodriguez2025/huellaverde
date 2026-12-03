@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block titulo %}Verificar certificado{% endblock %}
+{% block contenido %}
+<div class="row justify-content-center"><div class="col-lg-7">
+  <h1 class="h3">Verificar un certificado</h1>
+  <p class="text-muted">Cualquier universidad o empleador puede comprobar que un certificado de Huella Verde SV es auténtico.</p>
+  <form class="input-group mb-4" method="get" action="{% url 'voluntariado:verificar' %}">
+    <input class="form-control form-control-lg text-uppercase" name="codigo" placeholder="HV-XXXX-XXXX" value="{{ codigo|default:'' }}" required>
+    <button class="btn btn-hv">Verificar</button>
+  </form>
+  {% if codigo %}
+    {% if cert %}
+    <div class="sello p-4">
+      <h2 class="h5 text-hv"><i class="bi bi-patch-check-fill"></i> Certificado válido</h2>
+      <dl class="row mb-0">
+        <dt class="col-sm-4">Código</dt><dd class="col-sm-8"><code>{{ cert.codigo }}</code></dd>
+        <dt class="col-sm-4">Voluntario</dt><dd class="col-sm-8">{{ cert.inscripcion.voluntario.get_full_name }}</dd>
+        {% if cert.inscripcion.voluntario.universidad %}<dt class="col-sm-4">Universidad</dt><dd class="col-sm-8">{{ cert.inscripcion.voluntario.universidad.nombre }}</dd>{% endif %}
+        <dt class="col-sm-4">Actividad</dt><dd class="col-sm-8">{{ cert.inscripcion.actividad.titulo }}</dd>
+        <dt class="col-sm-4">ONG</dt><dd class="col-sm-8">{{ cert.inscripcion.actividad.organizacion.nombre }}</dd>
+        <dt class="col-sm-4">Fecha</dt><dd class="col-sm-8">{{ cert.inscripcion.actividad.inicio|date:"j \d\e F Y" }}</dd>
+        <dt class="col-sm-4">Horas validadas</dt><dd class="col-sm-8 fw-bold">{{ cert.inscripcion.horas_validadas }}</dd>
+        <dt class="col-sm-4">Asistencia</dt><dd class="col-sm-8">Entrada {{ cert.inscripcion.entrada|date:"H:i" }} · Salida {{ cert.inscripcion.salida|date:"H:i" }} (QR rotativo + ubicación)</dd>
+      </dl>
+    </div>
+    {% else %}
+    <div class="alert alert-danger"><i class="bi bi-x-octagon"></i> No existe ningún certificado con el código <strong>{{ codigo|upper }}</strong>.</div>
+    {% endif %}
+  {% endif %}
+</div></div>
+{% endblock %}

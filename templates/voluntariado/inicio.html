@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block contenido %}
+<section class="hero mb-4">
+  <h1 class="display-6 fw-bold">Tus horas sociales, con impacto real y verificable</h1>
+  <p class="lead mt-3">Huella Verde SV conecta a ONG ambientales con estudiantes que necesitan horas sociales. La asistencia se registra con un QR que cambia cada 30 segundos y la ubicación del teléfono, y cada certificado se puede verificar en línea.</p>
+  <div class="d-flex flex-wrap gap-2 mt-4">
+    <a class="btn btn-light btn-lg" href="{% url 'voluntariado:actividades' %}"><i class="bi bi-map"></i> Ver actividades</a>
+    <a class="btn btn-outline-light btn-lg" href="{% url 'voluntariado:impacto' %}">Impacto acumulado</a>
+  </div>
+</section>
+
+{% include "voluntariado/_kpis.html" %}
+
+<div class="row g-4 mt-2">
+  <div class="col-lg-8">
+    <h2 class="h5 mt-3 mb-3">Próximas actividades</h2>
+    <div class="row g-3">
+      {% for a in proximas %}<div class="col-md-4">{% include "voluntariado/_tarjeta_actividad.html" %}</div>
+      {% empty %}<p class="text-muted">No hay actividades programadas.</p>{% endfor %}
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <h2 class="h5 mt-3 mb-3">¿Cómo funciona?</h2>
+    <ol class="list-group list-group-numbered">
+      <li class="list-group-item">La ONG publica la actividad con lugar, cupo y horas.</li>
+      <li class="list-group-item">Te inscribes desde el mapa.</li>
+      <li class="list-group-item">En el sitio escaneas el QR al llegar y al salir.</li>
+      <li class="list-group-item">La ONG valida tus horas y registra el impacto.</li>
+      <li class="list-group-item">Descargas tu certificado con código verificable.</li>
+    </ol>
+  </div>
+</div>
+{% endblock %}

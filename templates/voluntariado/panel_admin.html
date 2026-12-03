@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block titulo %}Administración{% endblock %}
+{% block contenido %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Panel del administrador</h1>
+  <a class="btn btn-hv" href="{% url 'admin:index' %}"><i class="bi bi-gear"></i> Verificar ONG y moderar</a>
+</div>
+{% include "voluntariado/_kpis.html" %}
+<p class="mt-4 text-muted">Desde la administración se verifican ONG y universidades, se moderan actividades y se revisan certificados.</p>
+{% endblock %}

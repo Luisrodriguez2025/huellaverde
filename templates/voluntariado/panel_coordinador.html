@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titulo %}Proyección social{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div><h1 class="h3 mb-0">Horas sociales · {{ user.universidad.nombre }}</h1><span class="text-muted">Requisito: {{ user.universidad.horas_requeridas }} horas</span></div>
+  <a class="btn btn-outline-hv" href="{% url 'voluntariado:exportar_horas' %}"><i class="bi bi-filetype-csv"></i> Exportar CSV</a>
+</div>
+<div class="table-responsive"><table class="table bg-white align-middle">
+  <thead><tr><th>Carné</th><th>Estudiante</th><th class="text-end">Actividades</th><th class="text-end">Horas validadas</th><th style="width:25%">Avance</th></tr></thead>
+  <tbody>
+  {% for e in estudiantes %}
+    <tr><td class="small">{{ e.carnet }}</td><td>{{ e.get_full_name }}</td><td class="text-end">{{ e.actividades }}</td><td class="text-end fw-bold">{{ e.horas|default:0 }}</td>
+    <td>{% widthratio e.horas|default:0 user.universidad.horas_requeridas 100 as pct %}<div class="barra"><span style="width: {{ pct }}%"></span></div></td></tr>
+  {% empty %}<tr><td colspan="5" class="text-muted">Aún no hay estudiantes registrados de tu universidad.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<div class="card mt-4"><div class="card-body">
+  <h2 class="h6"><i class="bi bi-plug"></i> Integración por API</h2>
+  <p class="small text-muted">El sistema académico de la universidad puede consultar estas horas automáticamente:</p>
+  <pre class="bg-light p-3 rounded small mb-2"><code>curl -H "Authorization: Token {{ token }}" {{ SITE_URL }}/api/v1/universidad/horas/</code></pre>
+  <a class="small" href="{% url 'api_docs' %}">Ver documentación completa de la API</a>
+</div></div>
+{% endblock %}

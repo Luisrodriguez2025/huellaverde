@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titulo %}Panel de la ONG{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div><h1 class="h3 mb-0">{{ user.organizacion.nombre }}</h1>
+  {% if user.organizacion.verificada %}<span class="badge badge-ods"><i class="bi bi-patch-check"></i> ONG verificada</span>{% else %}<span class="badge text-bg-warning">Pendiente de verificación</span>{% endif %}</div>
+  <a class="btn btn-hv" href="{% url 'voluntariado:actividad_nueva' %}"><i class="bi bi-plus-lg"></i> Nueva actividad</a>
+</div>
+<div class="table-responsive"><table class="table bg-white align-middle">
+  <thead><tr><th>Actividad</th><th>Fecha</th><th>Inscritos</th><th>Estado</th><th></th></tr></thead>
+  <tbody>
+  {% for a in actividades %}
+  <tr>
+    <td><a href="{{ a.get_absolute_url }}">{{ a.titulo }}</a><div class="small text-muted">{{ a.lugar }}</div></td>
+    <td class="small">{{ a.inicio|date:"d/m/Y H:i" }}</td>
+    <td>{{ a.n_inscritos }} / {{ a.cupo }}</td>
+    <td><span class="badge {% if a.estado == 'publicada' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ a.get_estado_display }}</span></td>
+    <td class="text-end text-nowrap">
+      {% if a.estado == 'publicada' %}<a class="btn btn-sm btn-hv" href="{% url 'voluntariado:qr_pantalla' a.pk %}"><i class="bi bi-qr-code"></i> QR</a>{% endif %}
+      <a class="btn btn-sm btn-outline-hv" href="{% url 'voluntariado:validar' a.pk %}">Validar</a>
+    </td>
+  </tr>
+  {% empty %}<tr><td colspan="5" class="text-muted">Todavía no has publicado actividades.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

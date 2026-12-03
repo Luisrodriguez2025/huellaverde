@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% load static %}
+{% block titulo %}{% if act %}Editar{% else %}Nueva{% endif %} actividad{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'vendor/leaflet/leaflet.css' %}">{% endblock %}
+{% block contenido %}
+<h1 class="h3 mb-3">{% if act %}Editar actividad{% else %}Publicar nueva actividad{% endif %}</h1>
+<form method="post" novalidate>{% csrf_token %}
+<div class="row g-4">
+  <div class="col-lg-6"><div class="card"><div class="card-body row g-3">
+    {% for f in form %}
+      <div class="{% if f.name in 'inicio fin latitud longitud radio_metros cupo horas lugar departamento' %}col-md-6{% else %}col-12{% endif %}">
+        <label class="form-label" for="{{ f.id_for_label }}">{{ f.label|capfirst }}</label>
+        {{ f }}
+        {% if f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}
+        {% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+      </div>
+    {% endfor %}
+    <div class="col-12"><button class="btn btn-hv w-100">Guardar y publicar</button></div>
+  </div></div></div>
+  <div class="col-lg-6"><div id="mapa" class="border" style="height: 520px"></div><p class="small text-muted mt-2">Haz clic en el mapa para marcar el punto de reunión. El círculo muestra el área donde se acepta la asistencia.</p></div>
+</div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+<script>
+document.querySelectorAll('form input, form textarea').forEach(i => i.classList.add('form-control'));
+document.querySelectorAll('form select').forEach(s => s.classList.add('form-select'));
+const lat = document.getElementById('id_latitud'), lng = document.getElementById('id_longitud'), radio = document.getElementById('id_radio_metros');
+const m = L.map('mapa').setView([lat.value || 13.75, lng.value || -88.95], lat.value ? 13 : 8);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '&copy; OpenStreetMap'}).addTo(m);
+let marca = null, circulo = null;
+function poner(p) {
+  if (marca) { marca.remove(); circulo.remove(); }
+  marca = L.marker(p).addTo(m); circulo = L.circle(p, {radius: +radio.value || 300, color: '#1f6f4a'}).addTo(m);
+}
+if (lat.value && lng.value) poner([lat.value, lng.value]);
+m.on('click', e => { lat.value = e.latlng.lat.toFixed(6); lng.value = e.latlng.lng.toFixed(6); poner(e.latlng); });
+radio.addEventListener('input', () => { if (marca) poner(marca.getLatLng()); });
+</script>
+{% endblock %}

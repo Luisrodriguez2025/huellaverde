@@ -1,0 +1,60 @@
+{% load static %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Huella Verde SV{% endblock %} · Voluntariado ambiental</title>
+  <meta name="description" content="Voluntariado ambiental con horas sociales verificables en El Salvador.">
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
+  {% block head %}{% endblock %}
+</head>
+<body class="d-flex flex-column min-vh-100">
+<nav class="navbar navbar-expand-lg navbar-dark bg-hv">
+  <div class="container">
+    <a class="navbar-brand fw-bold" href="{% url 'voluntariado:inicio' %}"><i class="bi bi-tree-fill"></i> Huella Verde SV</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav"><span class="navbar-toggler-icon"></span></button>
+    <div class="collapse navbar-collapse" id="nav">
+      <ul class="navbar-nav me-auto">
+        <li class="nav-item"><a class="nav-link" href="{% url 'voluntariado:actividades' %}">Actividades</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'voluntariado:impacto' %}">Impacto</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'voluntariado:verificar' %}">Verificar certificado</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'api_docs' %}">API</a></li>
+      </ul>
+      <ul class="navbar-nav">
+        {% if user.is_authenticated %}
+          <li class="nav-item"><a class="nav-link" href="{% url 'voluntariado:panel' %}"><i class="bi bi-person-circle"></i> {{ user.first_name|default:user.username }} · {{ user.get_rol_display }}</a></li>
+          <li class="nav-item"><a class="nav-link" href="{% url 'cuentas:mfa_configurar' %}" title="Seguridad"><i class="bi bi-shield-lock"></i></a></li>
+          <li class="nav-item">
+            <form method="post" action="{% url 'cuentas:salir' %}">{% csrf_token %}<button class="btn btn-link nav-link">Salir</button></form>
+          </li>
+        {% else %}
+          <li class="nav-item"><a class="nav-link" href="{% url 'cuentas:login' %}">Entrar</a></li>
+          <li class="nav-item"><a class="btn btn-light btn-sm ms-lg-2 mt-1" href="{% url 'cuentas:registro' %}">Soy estudiante</a></li>
+        {% endif %}
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<main class="flex-grow-1 py-4">
+  <div class="container">
+    {% for m in messages %}
+      <div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags }}{% endif %} alert-dismissible fade show">{{ m }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+    {% endfor %}
+    {% block contenido %}{% endblock %}
+  </div>
+</main>
+
+<footer class="border-top py-3 small text-muted bg-white">
+  <div class="container d-flex flex-wrap justify-content-between gap-2">
+    <span>Huella Verde SV · Proyecto de cátedra · ODS 13, 14 y 15</span>
+    <span title="Instancia EC2 que atendió esta página"><i class="bi bi-hdd-network"></i> Servido por {{ INSTANCE_ID }} · {{ INSTANCE_AZ }}</span>
+  </div>
+</footer>
+<script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

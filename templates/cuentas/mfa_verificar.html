@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block titulo %}Verificación en dos pasos{% endblock %}
+{% block contenido %}
+<div class="row justify-content-center"><div class="col-md-5">
+  <div class="card shadow-sm"><div class="card-body p-4 text-center">
+    <i class="bi bi-phone-vibrate display-5 text-hv"></i>
+    <h1 class="h4 mt-2">Verificación en dos pasos</h1>
+    <p class="text-muted">Hola {{ usuario.first_name|default:usuario.username }}, abre tu aplicación autenticadora y escribe el código de 6 dígitos de <strong>Huella Verde SV</strong>.</p>
+    <form method="post" class="text-start">{% csrf_token %}
+      <input class="form-control form-control-lg text-center mb-2" name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="7" autofocus required placeholder="123 456">
+      {% for e in form.codigo.errors %}<div class="text-danger small mb-2">{{ e }}</div>{% endfor %}
+      <button class="btn btn-hv w-100">Verificar</button>
+    </form>
+  </div></div>
+</div></div>
+{% endblock %}

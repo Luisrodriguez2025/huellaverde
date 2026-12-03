@@ -1,0 +1,43 @@
+:root {
+  --hv: #1f6f4a;
+  --hv-oscuro: #145238;
+  --hv-claro: #e8f3ec;
+  --bs-link-color: #1f6f4a;
+  --bs-link-hover-color: #145238;
+}
+body { background: #f6f8f7; }
+.bg-hv { background: var(--hv); }
+.text-hv { color: var(--hv); }
+.btn-hv { background: var(--hv); border-color: var(--hv); color: #fff; }
+.btn-hv:hover, .btn-hv:focus { background: var(--hv-oscuro); border-color: var(--hv-oscuro); color: #fff; }
+.btn-outline-hv { border-color: var(--hv); color: var(--hv); }
+.btn-outline-hv:hover { background: var(--hv); color: #fff; }
+
+.hero {
+  background: linear-gradient(135deg, var(--hv) 0%, #2d8a62 60%, #3aa17a 100%);
+  color: #fff; border-radius: 1rem; padding: 3rem 2rem;
+}
+.hero .lead { max-width: 40rem; opacity: .95; }
+
+.kpi { background: #fff; border-radius: .75rem; padding: 1.25rem; border: 1px solid #e3e8e5; height: 100%; }
+.kpi .valor { font-size: 1.9rem; font-weight: 700; color: var(--hv); line-height: 1.1; }
+.kpi .etiqueta { color: #5b6670; font-size: .9rem; }
+
+.card { border-color: #e3e8e5; border-radius: .75rem; }
+.card-actividad { transition: box-shadow .15s; }
+.card-actividad:hover { box-shadow: 0 .5rem 1.25rem rgba(0,0,0,.07); }
+.badge-ods { background: var(--hv-claro); color: var(--hv-oscuro); font-weight: 600; }
+
+#mapa { height: 420px; border-radius: .75rem; z-index: 0; }
+.mapa-chico { height: 260px !important; }
+
+.qr-grande { width: min(70vh, 90vw); max-width: 520px; margin: 0 auto; background: #fff; padding: 1rem; border-radius: 1rem; }
+.qr-grande svg { width: 100%; height: auto; }
+.qr-mfa svg { width: 220px; height: 220px; }
+.cuenta-atras { font-variant-numeric: tabular-nums; }
+
+.barra { height: .6rem; background: #e3e8e5; border-radius: 1rem; overflow: hidden; }
+.barra > span { display: block; height: 100%; background: var(--hv); }
+
+.sello { border: 2px dashed var(--hv); border-radius: 1rem; background: #fff; }
+code.token { word-break: break-all; }

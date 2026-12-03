@@ -1,0 +1,794 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Huella Verde SV - Infraestructura de alta disponibilidad: VPC en 2 zonas,
+  CloudFront (CDN + cache) con AWS WAF, Application Load Balancer, Auto Scaling
+  de EC2 y Amazon RDS PostgreSQL con respaldos. Region: us-east-1.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: {default: "Aplicacion"}
+        Parameters: [GitRepoUrl, GitBranch, DjangoSecretKey, DemoPassword]
+      - Label: {default: "Dominio propio (opcional, recomendado)"}
+        Parameters: [HostedZoneId, DomainName, SiteSubdomain]
+      - Label: {default: "Capacidad"}
+        Parameters: [InstanceType, MinInstances, MaxInstances, CpuTarget]
+      - Label: {default: "Base de datos"}
+        Parameters: [DBPassword, DBInstanceClass, DBMultiAZ, DBBackupRetentionDays]
+      - Label: {default: "Seguridad y respaldos"}
+        Parameters: [OriginSecret, EnableWAF, EnableAwsBackup, AlarmEmail]
+
+Parameters:
+  GitRepoUrl:
+    Type: String
+    Description: URL HTTPS del repositorio publico de GitHub (ej. https://github.com/usuario/huellaverde.git)
+  GitBranch:
+    Type: String
+    Default: main
+  DjangoSecretKey:
+    Type: String
+    NoEcho: true
+    MinLength: 40
+    AllowedPattern: "[A-Za-z0-9]+"
+    Description: Cadena aleatoria larga (40+ letras y numeros) para firmar sesiones.
+  DemoPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 10
+    Default: HuellaVerde2026!
+    Description: Contrasena de los usuarios de demostracion.
+  HostedZoneId:
+    Type: String
+    Default: ""
+    Description: ID de la zona alojada de Route 53 del dominio. Vacio = usar el dominio de CloudFront.
+  DomainName:
+    Type: String
+    Default: ""
+    Description: Dominio de la zona (ej. huellaverde.xyz). Vacio si no hay dominio.
+  SiteSubdomain:
+    Type: String
+    Default: www
+    Description: Subdominio publico del sitio (www.huellaverde.xyz).
+  InstanceType:
+    Type: String
+    Default: t3.micro
+    AllowedValues: [t3.micro, t3.small, t3.medium]
+  MinInstances:
+    Type: Number
+    Default: 2
+    MinValue: 2
+    Description: Minimo 2 para tener redundancia en dos zonas de disponibilidad.
+  MaxInstances:
+    Type: Number
+    Default: 4
+  CpuTarget:
+    Type: Number
+    Default: 50
+    Description: Porcentaje de CPU promedio que el autoescalado intenta mantener.
+  DBPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    AllowedPattern: "[A-Za-z0-9]+"
+    ConstraintDescription: Solo letras y numeros (12 o mas).
+  DBInstanceClass:
+    Type: String
+    Default: db.t3.micro
+    AllowedValues: [db.t3.micro, db.t3.small, db.t4g.micro]
+  DBMultiAZ:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Multi-AZ (standby en otra zona). AWS Academy Learner Lab NO lo permite; en produccion, true.
+  DBBackupRetentionDays:
+    Type: Number
+    Default: 7
+    MinValue: 1
+    MaxValue: 35
+  OriginSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 20
+    AllowedPattern: "[A-Za-z0-9]+"
+    Description: Valor secreto que CloudFront envia al balanceador; el balanceador rechaza el trafico que no lo trae.
+  EnableWAF:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+  EnableAwsBackup:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Plan diario de AWS Backup usando LabRole. Activelo si su cuenta lo permite.
+  AlarmEmail:
+    Type: String
+    Default: ""
+    Description: Correo para alertas (opcional).
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+  LabInstanceProfile:
+    Type: String
+    Default: LabInstanceProfile
+    Description: Perfil de instancia existente (en AWS Academy se llama LabInstanceProfile).
+  CloudFrontPrefixList:
+    Type: String
+    Default: pl-3b927c52
+    Description: Lista de prefijos administrada com.amazonaws.global.cloudfront.origin-facing (us-east-1).
+
+Conditions:
+  HasDomain: !And [!Not [!Equals [!Ref HostedZoneId, ""]], !Not [!Equals [!Ref DomainName, ""]]]
+  UseWAF: !Equals [!Ref EnableWAF, "true"]
+  UseBackup: !Equals [!Ref EnableAwsBackup, "true"]
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
+  IsMultiAZ: !Equals [!Ref DBMultiAZ, "true"]
+
+Resources:
+  # ------------------------------------------------------------------ Red
+  VPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      Tags: [{Key: Name, Value: huellaverde-vpc}]
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{Key: Name, Value: huellaverde-igw}]
+
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: {VpcId: !Ref VPC, InternetGatewayId: !Ref InternetGateway}
+
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.20.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags: [{Key: Name, Value: huellaverde-publica-a}]
+
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.20.2.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags: [{Key: Name, Value: huellaverde-publica-b}]
+
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.20.11.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags: [{Key: Name, Value: huellaverde-privada-a}]
+
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.20.12.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      Tags: [{Key: Name, Value: huellaverde-privada-b}]
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPC
+      Tags: [{Key: Name, Value: huellaverde-rt-publica}]
+
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetARouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PublicSubnetA, RouteTableId: !Ref PublicRouteTable}
+
+  PublicSubnetBRouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PublicSubnetB, RouteTableId: !Ref PublicRouteTable}
+
+  # ------------------------------------------------- Grupos de seguridad
+  ALBSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Balanceador - solo acepta trafico de los servidores de CloudFront
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 443
+          SourcePrefixListId: !Ref CloudFrontPrefixList
+          Description: CloudFront origin-facing
+      Tags: [{Key: Name, Value: huellaverde-sg-alb}]
+
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Servidores web - solo aceptan trafico del balanceador (sin SSH; se usa Session Manager)
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourceSecurityGroupId: !Ref ALBSecurityGroup
+      Tags: [{Key: Name, Value: huellaverde-sg-app}]
+
+  DBSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Base de datos - solo acepta conexiones de los servidores web
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref AppSecurityGroup
+      Tags: [{Key: Name, Value: huellaverde-sg-db}]
+
+  # ------------------------------------------------------ Base de datos
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Subredes privadas en dos zonas
+      SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      DBInstanceIdentifier: huellaverde-db
+      Engine: postgres
+      DBInstanceClass: !Ref DBInstanceClass
+      AllocatedStorage: "20"
+      StorageType: gp2
+      StorageEncrypted: true
+      DBName: huellaverde
+      MasterUsername: hvadmin
+      MasterUserPassword: !Ref DBPassword
+      MultiAZ: !If [IsMultiAZ, true, false]
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      VPCSecurityGroups: [!Ref DBSecurityGroup]
+      PubliclyAccessible: false
+      BackupRetentionPeriod: !Ref DBBackupRetentionDays
+      PreferredBackupWindow: "08:00-08:30"        # 02:00-02:30 hora de El Salvador
+      PreferredMaintenanceWindow: "sun:09:00-sun:09:30"
+      CopyTagsToSnapshot: true
+      AutoMinorVersionUpgrade: true
+      DeletionProtection: false
+      Tags: [{Key: Name, Value: huellaverde-db}, {Key: Backup, Value: diario}]
+
+  # --------------------------------------------------- Balanceador (ALB)
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: huellaverde-alb
+      Scheme: internet-facing
+      Type: application
+      Subnets: [!Ref PublicSubnetA, !Ref PublicSubnetB]
+      SecurityGroups: [!Ref ALBSecurityGroup]
+      LoadBalancerAttributes:
+        - {Key: routing.http.drop_invalid_header_fields.enabled, Value: "true"}
+        - {Key: idle_timeout.timeout_seconds, Value: "60"}
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: huellaverde-tg
+      VpcId: !Ref VPC
+      Protocol: HTTP
+      Port: 80
+      TargetType: instance
+      HealthCheckPath: /health/
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      Matcher: {HttpCode: "200"}
+      TargetGroupAttributes:
+        - {Key: deregistration_delay.timeout_seconds, Value: "30"}
+        - {Key: load_balancing.algorithm.type, Value: least_outstanding_requests}
+
+  # Por defecto el balanceador responde 403. Solo reenvia a la aplicacion si
+  # la peticion trae el encabezado secreto que agrega CloudFront: asi nadie
+  # puede saltarse el WAF ni la CDN entrando directo al balanceador.
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: fixed-response
+          FixedResponseConfig: {StatusCode: "403", ContentType: text/plain, MessageBody: "Acceso directo no permitido"}
+
+  HttpListenerRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref HttpListener
+      Priority: 1
+      Conditions:
+        - Field: http-header
+          HttpHeaderConfig: {HttpHeaderName: X-Origin-Verify, Values: [!Ref OriginSecret]}
+      Actions:
+        - {Type: forward, TargetGroupArn: !Ref TargetGroup}
+
+  HttpsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Condition: HasDomain
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 443
+      Protocol: HTTPS
+      SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      Certificates: [{CertificateArn: !Ref Certificate}]
+      DefaultActions:
+        - Type: fixed-response
+          FixedResponseConfig: {StatusCode: "403", ContentType: text/plain, MessageBody: "Acceso directo no permitido"}
+
+  HttpsListenerRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Condition: HasDomain
+    Properties:
+      ListenerArn: !Ref HttpsListener
+      Priority: 1
+      Conditions:
+        - Field: http-header
+          HttpHeaderConfig: {HttpHeaderName: X-Origin-Verify, Values: [!Ref OriginSecret]}
+      Actions:
+        - {Type: forward, TargetGroupArn: !Ref TargetGroup}
+
+  # ------------------------------------------ Certificado TLS y DNS (opcional)
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Condition: HasDomain
+    Properties:
+      DomainName: !Ref DomainName
+      SubjectAlternativeNames: [!Sub "*.${DomainName}"]
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - {DomainName: !Ref DomainName, HostedZoneId: !Ref HostedZoneId}
+
+  OriginDnsRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Sub "origin.${DomainName}"
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt LoadBalancer.DNSName
+        HostedZoneId: !GetAtt LoadBalancer.CanonicalHostedZoneID
+
+  SiteDnsRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Sub "${SiteSubdomain}.${DomainName}"
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt CDN.DomainName
+        HostedZoneId: Z2FDTNDATAQYW2   # zona fija de todas las distribuciones CloudFront
+
+  ApexDnsRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt CDN.DomainName
+        HostedZoneId: Z2FDTNDATAQYW2
+
+  # ------------------------------------------------------------- AWS WAF
+  WebACL:
+    Type: AWS::WAFv2::WebACL
+    Condition: UseWAF
+    Properties:
+      Name: huellaverde-waf
+      Scope: CLOUDFRONT
+      DefaultAction: {Allow: {}}
+      VisibilityConfig: {SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: huellaverde-waf}
+      Rules:
+        - Name: LimiteInicioSesion
+          Priority: 0
+          Action: {Block: {}}
+          Statement:
+            RateBasedStatement:
+              Limit: 100
+              AggregateKeyType: IP
+              ScopeDownStatement:
+                ByteMatchStatement:
+                  FieldToMatch: {UriPath: {}}
+                  PositionalConstraint: STARTS_WITH
+                  SearchString: /cuentas/
+                  TextTransformations: [{Priority: 0, Type: LOWERCASE}]
+          VisibilityConfig: {SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: limite-login}
+        - Name: LimiteGeneralPorIP
+          Priority: 1
+          Action: {Block: {}}
+          Statement:
+            RateBasedStatement: {Limit: 2000, AggregateKeyType: IP}
+          VisibilityConfig: {SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: limite-general}
+        - Name: AWS-IpReputation
+          Priority: 2
+          OverrideAction: {None: {}}
+          Statement:
+            ManagedRuleGroupStatement: {VendorName: AWS, Name: AWSManagedRulesAmazonIpReputationList}
+          VisibilityConfig: {SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: ip-reputation}
+        - Name: AWS-CommonRuleSet
+          Priority: 3
+          OverrideAction: {None: {}}
+          Statement:
+            ManagedRuleGroupStatement: {VendorName: AWS, Name: AWSManagedRulesCommonRuleSet}
+          VisibilityConfig: {SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: common-rules}
+        - Name: AWS-KnownBadInputs
+          Priority: 4
+          OverrideAction: {None: {}}
+          Statement:
+            ManagedRuleGroupStatement: {VendorName: AWS, Name: AWSManagedRulesKnownBadInputsRuleSet}
+          VisibilityConfig: {SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: bad-inputs}
+        - Name: AWS-SQLi
+          Priority: 5
+          OverrideAction: {None: {}}
+          Statement:
+            ManagedRuleGroupStatement: {VendorName: AWS, Name: AWSManagedRulesSQLiRuleSet}
+          VisibilityConfig: {SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: sqli}
+
+  # --------------------------------------------------- CloudFront (CDN)
+  # Politica de cache para la API publica: respeta el Cache-Control que
+  # envia Django (60 s) y no usa cookies en la llave de cache.
+  ApiCachePolicy:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Name: huellaverde-api-publica
+        DefaultTTL: 0
+        MinTTL: 0
+        MaxTTL: 3600
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingGzip: true
+          EnableAcceptEncodingBrotli: true
+          CookiesConfig: {CookieBehavior: none}
+          HeadersConfig: {HeaderBehavior: none}
+          QueryStringsConfig: {QueryStringBehavior: all}
+
+  # Reenvia al origen todo lo del visitante (Host, cookies, query) mas el
+  # encabezado CloudFront-Forwarded-Proto para que Django sepa que fue HTTPS.
+  AppOriginRequestPolicy:
+    Type: AWS::CloudFront::OriginRequestPolicy
+    Properties:
+      OriginRequestPolicyConfig:
+        Name: huellaverde-app
+        CookiesConfig: {CookieBehavior: all}
+        QueryStringsConfig: {QueryStringBehavior: all}
+        HeadersConfig:
+          HeaderBehavior: allViewerAndWhitelistCloudFront
+          Headers: [CloudFront-Forwarded-Proto, CloudFront-Viewer-Country]
+
+  SecurityHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: huellaverde-seguridad
+        SecurityHeadersConfig:
+          StrictTransportSecurity: {AccessControlMaxAgeSec: 31536000, IncludeSubdomains: true, Override: true}
+          ContentTypeOptions: {Override: true}
+          FrameOptions: {FrameOption: DENY, Override: true}
+          ReferrerPolicy: {ReferrerPolicy: strict-origin-when-cross-origin, Override: true}
+        CustomHeadersConfig:
+          Items:
+            - {Header: Permissions-Policy, Value: "geolocation=(self), camera=()", Override: true}
+
+  CDN:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: Huella Verde SV
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        WebACLId: !If [UseWAF, !GetAtt WebACL.Arn, !Ref AWS::NoValue]
+        Aliases: !If
+          - HasDomain
+          - [!Sub "${SiteSubdomain}.${DomainName}", !Ref DomainName]
+          - !Ref AWS::NoValue
+        ViewerCertificate: !If
+          - HasDomain
+          - {AcmCertificateArn: !Ref Certificate, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021}
+          - {CloudFrontDefaultCertificate: true}
+        Origins:
+          - Id: alb
+            DomainName: !If [HasDomain, !Sub "origin.${DomainName}", !GetAtt LoadBalancer.DNSName]
+            CustomOriginConfig:
+              OriginProtocolPolicy: !If [HasDomain, https-only, http-only]
+              OriginSSLProtocols: [TLSv1.2]
+              OriginReadTimeout: 30
+            OriginCustomHeaders:
+              - {HeaderName: X-Origin-Verify, HeaderValue: !Ref OriginSecret}
+        DefaultCacheBehavior:
+          TargetOriginId: alb
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # Managed-CachingDisabled
+          OriginRequestPolicyId: !Ref AppOriginRequestPolicy
+          ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+        CacheBehaviors:
+          - PathPattern: /static/*
+            TargetOriginId: alb
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6        # Managed-CachingOptimized
+            ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+          - PathPattern: /api/v1/impacto/*
+            TargetOriginId: alb
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: !Ref ApiCachePolicy
+            ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+          - PathPattern: /api/v1/actividades/
+            TargetOriginId: alb
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: !Ref ApiCachePolicy
+            ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+
+  # ------------------------------------------- Servidores y autoescalado
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: huellaverde-lt
+      LaunchTemplateData:
+        ImageId: !Ref LatestAmiId
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile: {Name: !Ref LabInstanceProfile}
+        SecurityGroupIds: [!Ref AppSecurityGroup]
+        MetadataOptions: {HttpTokens: required, HttpEndpoint: enabled}
+        Monitoring: {Enabled: true}
+        TagSpecifications:
+          - ResourceType: instance
+            Tags: [{Key: Name, Value: huellaverde-web}]
+        UserData:
+          Fn::Base64: !Sub
+            - |
+              #!/bin/bash
+              # Script de arranque de cada servidor web (se ejecuta una vez al crear la instancia).
+              set -euxo pipefail
+              exec > >(tee /var/log/huellaverde-arranque.log) 2>&1
+              senal() { /opt/aws/bin/cfn-signal -e "$1" --stack ${AWS::StackName} --resource AutoScalingGroup --region ${AWS::Region} || true; }
+              trap 'senal 1' ERR
+
+              dnf install -y python3.11 python3.11-pip git nginx aws-cfn-bootstrap
+
+              TOKEN=$(curl -sX PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+              META() { curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/$1; }
+              IID=$(META instance-id); AZ=$(META placement/availability-zone); IP=$(META local-ipv4)
+
+              useradd --system --create-home --home-dir /opt/huellaverde app || true
+              git clone --depth 1 --branch ${GitBranch} ${GitRepoUrl} /opt/huellaverde/app
+              python3.11 -m venv /opt/huellaverde/venv
+              /opt/huellaverde/venv/bin/pip install --upgrade pip
+              /opt/huellaverde/venv/bin/pip install -r /opt/huellaverde/app/requirements.txt
+
+              cat > /opt/huellaverde/env <<EOF
+              DJANGO_SECRET_KEY=${DjangoSecretKey}
+              DJANGO_DEBUG=false
+              DJANGO_ALLOWED_HOSTS=${SiteHost},${DomainOrNone},${LoadBalancer.DNSName},$IP,localhost
+              DJANGO_CSRF_TRUSTED_ORIGINS=https://${SiteHost},https://${DomainOrNone}
+              SITE_URL=https://${SiteHost}
+              DATABASE_URL=postgres://hvadmin:${DBPassword}@${Database.Endpoint.Address}:5432/huellaverde
+              DEMO_PASSWORD=${DemoPassword}
+              INSTANCE_ID=$IID
+              INSTANCE_AZ=$AZ
+              EOF
+              sed -i 's/^ *//' /opt/huellaverde/env
+              chmod 600 /opt/huellaverde/env
+              chown -R app:app /opt/huellaverde
+
+              cd /opt/huellaverde/app
+              sudo -u app bash -c 'set -a; . /opt/huellaverde/env; set +a; /opt/huellaverde/venv/bin/python manage.py preparar_bd --demo && /opt/huellaverde/venv/bin/python manage.py collectstatic --noinput'
+
+              cat > /etc/systemd/system/huellaverde.service <<'EOF'
+              [Unit]
+              Description=Huella Verde SV (gunicorn)
+              After=network-online.target
+              [Service]
+              User=app
+              WorkingDirectory=/opt/huellaverde/app
+              EnvironmentFile=/opt/huellaverde/env
+              ExecStart=/opt/huellaverde/venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 3 --timeout 30 --access-logfile -
+              Restart=always
+              [Install]
+              WantedBy=multi-user.target
+              EOF
+              sed -i 's/^ *//' /etc/systemd/system/huellaverde.service
+
+              cat > /etc/nginx/nginx.conf <<'EOF'
+              user nginx;
+              worker_processes auto;
+              events { worker_connections 1024; }
+              http {
+                include /etc/nginx/mime.types;
+                server_tokens off;
+                client_max_body_size 5m;
+                gzip on;
+                gzip_types text/css application/javascript application/json image/svg+xml;
+                server {
+                  listen 80 default_server;
+                  location / {
+                    proxy_pass http://127.0.0.1:8000;
+                    proxy_set_header Host $host;
+                    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                    proxy_set_header CloudFront-Forwarded-Proto $http_cloudfront_forwarded_proto;
+                    proxy_read_timeout 30s;
+                  }
+                }
+              }
+              EOF
+
+              systemctl daemon-reload
+              systemctl enable --now huellaverde nginx
+              for i in $(seq 1 30); do curl -sf http://localhost/health/ && break; sleep 2; done
+              senal 0
+            - SiteHost: !If [HasDomain, !Sub "${SiteSubdomain}.${DomainName}", !GetAtt CDN.DomainName]
+              DomainOrNone: !If [HasDomain, !Ref DomainName, localhost]
+
+  AutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    CreationPolicy:
+      ResourceSignal: {Count: !Ref MinInstances, Timeout: PT25M}
+    UpdatePolicy:
+      AutoScalingRollingUpdate:
+        MinInstancesInService: 1
+        MaxBatchSize: 1
+        PauseTime: PT20M
+        WaitOnResourceSignals: true
+    Properties:
+      AutoScalingGroupName: huellaverde-asg
+      VPCZoneIdentifier: [!Ref PublicSubnetA, !Ref PublicSubnetB]
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      MinSize: !Ref MinInstances
+      MaxSize: !Ref MaxInstances
+      DesiredCapacity: !Ref MinInstances
+      TargetGroupARNs: [!Ref TargetGroup]
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 420
+      MetricsCollection: [{Granularity: 1Minute}]
+      Tags:
+        - {Key: Name, Value: huellaverde-web, PropagateAtLaunch: true}
+
+  CpuScalingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref AutoScalingGroup
+      PolicyType: TargetTrackingScaling
+      EstimatedInstanceWarmup: 300
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification: {PredefinedMetricType: ASGAverageCPUUtilization}
+        TargetValue: !Ref CpuTarget
+
+  # ------------------------------------------------ Respaldos (AWS Backup)
+  BackupVault:
+    Type: AWS::Backup::BackupVault
+    Condition: UseBackup
+    Properties:
+      BackupVaultName: huellaverde-boveda
+
+  BackupPlan:
+    Type: AWS::Backup::BackupPlan
+    Condition: UseBackup
+    Properties:
+      BackupPlan:
+        BackupPlanName: huellaverde-diario
+        BackupPlanRule:
+          - RuleName: diario-35-dias
+            TargetBackupVault: !Ref BackupVault
+            ScheduleExpression: cron(0 8 * * ? *)
+            StartWindowMinutes: 60
+            Lifecycle: {DeleteAfterDays: 35}
+
+  BackupSelection:
+    Type: AWS::Backup::BackupSelection
+    Condition: UseBackup
+    Properties:
+      BackupPlanId: !Ref BackupPlan
+      BackupSelection:
+        SelectionName: base-de-datos
+        IamRoleArn: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+        Resources: [!Sub "arn:aws:rds:${AWS::Region}:${AWS::AccountId}:db:huellaverde-db"]
+
+  # --------------------------------------------------------- Monitoreo
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Condition: HasAlarmEmail
+    Properties:
+      Subscription: [{Endpoint: !Ref AlarmEmail, Protocol: email}]
+
+  UnhealthyHostsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: huellaverde-servidores-no-saludables
+      AlarmDescription: Hay servidores web que no pasan la revision de salud
+      Namespace: AWS/ApplicationELB
+      MetricName: UnHealthyHostCount
+      Dimensions:
+        - {Name: LoadBalancer, Value: !GetAtt LoadBalancer.LoadBalancerFullName}
+        - {Name: TargetGroup, Value: !GetAtt TargetGroup.TargetGroupFullName}
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions: !If [HasAlarmEmail, [!Ref AlarmTopic], !Ref AWS::NoValue]
+
+  Errors5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: huellaverde-errores-5xx
+      AlarmDescription: La aplicacion esta devolviendo errores 5xx
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions: [{Name: LoadBalancer, Value: !GetAtt LoadBalancer.LoadBalancerFullName}]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmEmail, [!Ref AlarmTopic], !Ref AWS::NoValue]
+
+  DBCpuAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: huellaverde-bd-cpu-alta
+      Namespace: AWS/RDS
+      MetricName: CPUUtilization
+      Dimensions: [{Name: DBInstanceIdentifier, Value: !Ref Database}]
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions: !If [HasAlarmEmail, [!Ref AlarmTopic], !Ref AWS::NoValue]
+
+Outputs:
+  SitioWeb:
+    Description: URL publica (HTTPS a traves de CloudFront)
+    Value: !If [HasDomain, !Sub "https://${SiteSubdomain}.${DomainName}", !Sub "https://${CDN.DomainName}"]
+  CloudFrontDominio:
+    Value: !GetAtt CDN.DomainName
+  CloudFrontId:
+    Value: !Ref CDN
+  BalanceadorDNS:
+    Description: Acceso directo al balanceador (debe responder 403)
+    Value: !Sub "http://${LoadBalancer.DNSName}"
+  BaseDeDatos:
+    Value: !GetAtt Database.Endpoint.Address
+  GrupoAutoescalado:
+    Value: !Ref AutoScalingGroup
+  WAF:
+    Condition: UseWAF
+    Value: !GetAtt WebACL.Arn

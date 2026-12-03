@@ -1,0 +1,57 @@
+{% extends "base.html" %}{% load static %}
+{% block titulo %}{{ act.titulo }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'vendor/leaflet/leaflet.css' %}">{% endblock %}
+{% block contenido %}
+<div class="row g-4">
+  <div class="col-lg-7">
+    <span class="badge badge-ods mb-2">{{ act.get_tipo_display }}</span> <span class="badge text-bg-light border mb-2">{{ act.ods }}</span>
+    <h1 class="h3">{{ act.titulo }}</h1>
+    <p class="text-muted">Organiza <strong>{{ act.organizacion.nombre }}</strong></p>
+    <p>{{ act.descripcion|linebreaksbr }}</p>
+    <ul class="list-unstyled">
+      <li><i class="bi bi-calendar-event"></i> {{ act.inicio|date:"l j \d\e F Y, H:i" }} – {{ act.fin|date:"H:i" }}</li>
+      <li><i class="bi bi-geo-alt"></i> {{ act.lugar }}{% if act.departamento %}, {{ act.departamento }}{% endif %}</li>
+      <li><i class="bi bi-clock"></i> Otorga {{ act.horas }} horas sociales</li>
+      <li><i class="bi bi-people"></i> {{ act.inscritos }} inscritos · {{ act.cupos_libres }} cupos libres</li>
+    </ul>
+    <div id="mapa" class="mapa-chico border"></div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card shadow-sm"><div class="card-body">
+      {% if es_mi_ong %}
+        <h2 class="h6">Gestión de la ONG</h2>
+        <div class="d-grid gap-2">
+          {% if act.estado == 'publicada' %}<a class="btn btn-hv" href="{% url 'voluntariado:qr_pantalla' act.pk %}"><i class="bi bi-qr-code"></i> Mostrar QR de asistencia</a>{% endif %}
+          <a class="btn btn-outline-hv" href="{% url 'voluntariado:validar' act.pk %}"><i class="bi bi-check2-square"></i> Validar horas y registrar impacto</a>
+          <a class="btn btn-outline-secondary" href="{% url 'voluntariado:actividad_editar' act.pk %}">Editar</a>
+        </div>
+      {% elif act.estado != 'publicada' %}
+        <p class="mb-0">Esta actividad está <strong>{{ act.get_estado_display|lower }}</strong>.</p>
+      {% elif not user.is_authenticated %}
+        <p>Inicia sesión como estudiante para inscribirte.</p>
+        <a class="btn btn-hv w-100" href="{% url 'cuentas:login' %}?next={{ request.path }}">Entrar</a>
+      {% elif user.rol == 'voluntario' %}
+        {% if mi_inscripcion and not mi_inscripcion.cancelada %}
+          <div class="alert alert-success"><i class="bi bi-check-circle"></i> Estás inscrito.</div>
+          {% if mi_inscripcion.entrada %}<p class="small">Entrada: {{ mi_inscripcion.entrada|date:"H:i" }}{% if mi_inscripcion.salida %} · Salida: {{ mi_inscripcion.salida|date:"H:i" }}{% endif %}</p>
+          {% else %}<p class="small text-muted">El día de la actividad escanea el QR que mostrará la ONG al llegar y al salir.</p>
+          <form method="post" action="{% url 'voluntariado:cancelar' act.pk %}">{% csrf_token %}<button class="btn btn-outline-danger btn-sm">Cancelar inscripción</button></form>{% endif %}
+        {% elif act.cupos_libres > 0 %}
+          <form method="post" action="{% url 'voluntariado:inscribir' act.pk %}">{% csrf_token %}<button class="btn btn-hv btn-lg w-100">Inscribirme</button></form>
+        {% else %}<p class="mb-0">Cupo lleno.</p>{% endif %}
+      {% else %}
+        <p class="small text-muted mb-0">Solo los estudiantes pueden inscribirse.</p>
+      {% endif %}
+    </div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+<script>
+const p = [{{ act.latitud|stringformat:"f" }}, {{ act.longitud|stringformat:"f" }}];
+const m = L.map('mapa').setView(p, 14);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '&copy; OpenStreetMap'}).addTo(m);
+L.marker(p).addTo(m); L.circle(p, {radius: {{ act.radio_metros }}, color: '#1f6f4a'}).addTo(m);
+</script>
+{% endblock %}
