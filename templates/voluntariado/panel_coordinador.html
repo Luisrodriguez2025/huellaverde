@@ -9,7 +9,7 @@
   <thead><tr><th>Carné</th><th>Estudiante</th><th class="text-end">Actividades</th><th class="text-end">Horas validadas</th><th style="width:25%">Avance</th></tr></thead>
   <tbody>
   {% for e in estudiantes %}
-    <tr><td class="small">{{ e.carnet }}</td><td>{{ e.get_full_name }}</td><td class="text-end">{{ e.actividades }}</td><td class="text-end fw-bold">{{ e.horas|default:0 }}</td>
+    <tr><td class="small">{{ e.carnet }}</td><td>{{ e.get_full_name }}</td><td class="text-end">{{ e.actividades }}</td><td class="text-end fw-bold">{{ e.horas|default:0|floatformat:1 }}</td>
     <td>{% widthratio e.horas|default:0 user.universidad.horas_requeridas 100 as pct %}<div class="barra"><span style="width: {{ pct }}%"></span></div></td></tr>
   {% empty %}<tr><td colspan="5" class="text-muted">Aún no hay estudiantes registrados de tu universidad.</td></tr>{% endfor %}
   </tbody>

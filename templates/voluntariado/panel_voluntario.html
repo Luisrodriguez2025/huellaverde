@@ -7,7 +7,7 @@
   <a class="btn btn-hv" href="{% url 'voluntariado:actividades' %}"><i class="bi bi-search"></i> Buscar actividades</a>
 </div>
 <div class="kpi mb-4">
-  <div class="d-flex justify-content-between"><span class="etiqueta">Avance de horas sociales</span><strong>{{ horas }} / {{ requeridas }} h</strong></div>
+  <div class="d-flex justify-content-between"><span class="etiqueta">Avance de horas sociales</span><strong>{{ horas|floatformat:1 }} / {{ requeridas }} h</strong></div>
   <div class="barra mt-2"><span style="width: {{ avance }}%"></span></div>
 </div>
 <h2 class="h5">Mis actividades</h2>
