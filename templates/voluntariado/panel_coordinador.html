@@ -18,6 +18,6 @@
   <h2 class="h6"><i class="bi bi-plug"></i> Integración por API</h2>
   <p class="small text-muted">El sistema académico de la universidad puede consultar estas horas automáticamente:</p>
   <pre class="bg-light p-3 rounded small mb-2"><code>curl -H "Authorization: Token {{ token }}" {{ SITE_URL }}/api/v1/universidad/horas/</code></pre>
-  <a class="small" href="{% url 'api_docs' %}">Ver documentación completa de la API</a>
+  <p class="small text-muted mb-0">Respuesta en JSON con carné, nombre, correo, actividades y horas validadas de cada estudiante.</p>
 </div></div>
 {% endblock %}

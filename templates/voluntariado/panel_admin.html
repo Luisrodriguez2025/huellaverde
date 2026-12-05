@@ -6,5 +6,9 @@
   <a class="btn btn-hv" href="{% url 'admin:index' %}"><i class="bi bi-gear"></i> Verificar ONG y moderar</a>
 </div>
 {% include "voluntariado/_kpis.html" %}
+<div class="card mt-4"><div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <div><h2 class="h6 mb-1"><i class="bi bi-plug"></i> API REST v1</h2><p class="small text-muted mb-0">Documentación interactiva (Swagger), visible solo para administradores.</p></div>
+  <a class="btn btn-outline-hv" href="{% url 'api_docs' %}">Abrir documentación de la API</a>
+</div></div>
 <p class="mt-4 text-muted">Desde la administración se verifican ONG y universidades, se moderan actividades y se revisan certificados.</p>
 {% endblock %}

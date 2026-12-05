@@ -10,7 +10,7 @@ class MFAObligatorioMiddleware:
     configuración de MFA.
     """
 
-    RUTAS_LIBRES = ("/cuentas/mfa/", "/cuentas/salir/", "/static/", "/health/", "/verificar/", "/api/")
+    RUTAS_LIBRES = ("/cuentas/mfa/", "/cuentas/salir/", "/static/", "/health/", "/verificar/", "/api/v1/")
 
     def __init__(self, get_response):
         self.get_response = get_response

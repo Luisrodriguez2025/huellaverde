@@ -188,6 +188,27 @@ class PaginasTests(TestCase):
 
         call_command("createcachetable", verbosity=0)
         call_command("datos_demo", verbosity=0)
-        for url in ["/", "/actividades/", "/impacto/", "/verificar/", "/api/docs/", "/api/schema/",
+        for url in ["/", "/actividades/", "/impacto/", "/verificar/",
                     "/cuentas/entrar/", "/cuentas/registro/"]:
             self.assertEqual(self.client.get(url).status_code, 200, url)
+
+
+class DocumentacionAPISoloAdminTests(Base):
+    def test_anonimo_y_estudiante_no_ven_la_documentacion(self):
+        r = self.client.get("/api/docs/")
+        self.assertEqual(r.status_code, 302)
+        self.assertIn(reverse("cuentas:login"), r.url)
+        self.client.login(username="est", password=CLAVE)
+        self.assertEqual(self.client.get("/api/docs/").status_code, 302)
+        self.assertEqual(self.client.get("/api/schema/").status_code, 302)
+        self.assertNotContains(self.client.get("/"), "/api/docs/")
+
+    def test_admin_ve_la_documentacion(self):
+        sec = pyotp.random_base32()
+        Usuario.objects.create_user("jefe", password=CLAVE, rol=Rol.ADMIN, is_staff=True, is_superuser=True,
+                                    mfa_secreto=sec, mfa_activo=True)
+        self.client.post(reverse("cuentas:login"), {"username": "jefe", "password": CLAVE})
+        self.client.post(reverse("cuentas:mfa_verificar"), {"codigo": pyotp.TOTP(sec).now()})
+        self.assertEqual(self.client.get("/api/docs/").status_code, 200)
+        self.assertEqual(self.client.get("/api/schema/").status_code, 200)
+        self.assertContains(self.client.get("/"), "/api/docs/")

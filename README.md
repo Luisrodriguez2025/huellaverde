@@ -32,7 +32,7 @@ Toda la infraestructura está en `infra/huellaverde.yaml` (CloudFormation).
 |---|---|
 | IaaS + dominio | EC2 en VPC propia; dominio en Route 53 → CloudFront |
 | Control de versiones | Git + GitHub; las instancias se despliegan clonando el repositorio |
-| API | REST `/api/v1/` (DRF) con documentación Swagger en `/api/docs/` |
+| API | REST `/api/v1/` (DRF) con documentación Swagger en `/api/docs/` (solo administradores) |
 | Balanceo de carga | Application Load Balancer |
 | Arquitectura redundante | 2 zonas de disponibilidad, mínimo 2 servidores |
 | Autoescalado | Auto Scaling Group, política de seguimiento de CPU al 50 % |
