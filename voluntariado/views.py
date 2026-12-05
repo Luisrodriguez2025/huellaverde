@@ -13,6 +13,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import cache_control, never_cache
+from django.utils.functional import SimpleLazyObject
 from django.views.decorators.http import require_POST
 
 from cuentas.models import Rol, Usuario
@@ -57,14 +58,15 @@ def inicio(request):
         Actividad.objects.filter(estado=Actividad.Estado.PUBLICADA, fin__gte=timezone.now())
         .select_related("organizacion")[:4]
     )
-    # Se pasan consultas "perezosas" (queryset y función): solo se ejecutan si
-    # el bloque no está en caché. Con la caché caliente, la página no toca la BD.
+    # Se pasan consultas "perezosas" (queryset y objeto diferido): solo se
+    # ejecutan si el bloque no está en caché, y como máximo una vez por petición.
+    # Con la caché caliente, la página no toca la base de datos.
     return render(
         request,
         "voluntariado/inicio.html",
         {
             "proximas": proximas,
-            "impacto": impacto.resumen,
+            "impacto": SimpleLazyObject(impacto.resumen),
             "qr_muestra": lambda: qr_svg(settings.SITE_URL + reverse("voluntariado:verificar")),
         },
     )
@@ -119,7 +121,7 @@ def actividad(request, pk):
 def pagina_impacto(request):
     # cache_control(public, max_age=60) permite que CloudFront guarde esta
     # página 60 s en el borde: miles de visitas, una sola consulta a la BD.
-    return render(request, "voluntariado/impacto.html", {"impacto": impacto.resumen})
+    return render(request, "voluntariado/impacto.html", {"impacto": SimpleLazyObject(impacto.resumen)})
 
 
 def verificar(request):
