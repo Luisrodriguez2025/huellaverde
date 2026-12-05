@@ -47,7 +47,7 @@ comp(50,880,170,90,"ext","GIT","GitHub","control de versiones",num=11)
 
 # region
 group(250,96,990,960,"AWS Cloud · Región us-east-2 (Ohio)","#232F3E",lw=1.4)
-comp(330,146,165,84,"sec","ACM","Cert. Manager","TLS *.atwppt.xyz",num=2)
+comp(330,146,165,84,"sec","ACM","Cert. Manager","TLS del dominio",num=2)
 comp(510,146,165,84,"sec","WAF","AWS WAF","OWASP, SQLi, IP",num=3)
 comp(690,146,165,84,"mgmt","CW","CloudWatch","alarmas + SNS",num=10)
 comp(870,146,165,84,"sto","BK","AWS Backup","copias de la BD",num=9)
@@ -94,8 +94,8 @@ lx=1262
 a(f'<rect x="{lx}" y="96" width="518" height="960" rx="10" fill="#f6f8fa" stroke="#d5dbe1"/>')
 a(f'<text x="{lx+22}" y="130" style="font-size:17px;font-weight:800;fill:#16191f">Recorrido y función de cada servicio</text>')
 pasos=[
-("Amazon Route 53","La zona alojada de atwppt.xyz (NS delegados desde GoDaddy)","resuelve www.huellaverde.atwppt.xyz al balanceador."),
-("AWS Certificate Manager","Certificado público atwppt.xyz y *.atwppt.xyz, validado por DNS","en Route 53 y renovado automáticamente; vive en el ALB."),
+("Amazon Route 53","Zona huellaverde.atwppt.xyz (delegada con NS desde GoDaddy):","resuelve www.huellaverde.atwppt.xyz al balanceador."),
+("AWS Certificate Manager","Certificado de huellaverde.atwppt.xyz y *.huellaverde.atwppt.xyz,","validado por DNS; se renueva solo y vive en el ALB."),
 ("AWS WAF","Web ACL regional en el ALB: reglas administradas (OWASP,","SQLi, IP de mala reputación) y límite de peticiones por IP."),
 ("Application Load Balancer","Termina HTTPS, redirige HTTP→HTTPS y reparte entre","2 zonas; saca de servicio al servidor que no responde."),
 ("Auto Scaling group (EC2)","2 a 4 servidores t3.micro; agrega instancias con CPU > 50 %","y reemplaza las que fallan. Sin SSH (Session Manager)."),

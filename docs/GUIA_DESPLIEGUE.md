@@ -409,8 +409,9 @@ la base de datos: el sitio sigue funcionando, solo más lento. Para desactivarla
 
 ## 18. Certificado HTTPS (AWS Certificate Manager)
 
-- Certificado público para `atwppt.xyz` y `*.atwppt.xyz`, creado por la plantilla, validado por
-  DNS (CloudFormation escribe el CNAME de validación en Route 53).
+- Certificado público para `huellaverde.atwppt.xyz` y `*.huellaverde.atwppt.xyz`, creado por la
+  plantilla y validado por DNS: en GoDaddy el subdominio `huellaverde` está delegado a Route 53
+  con registros NS, y CloudFormation escribe ahí el CNAME de validación.
 - Está en el listener 443 del balanceador; la clave privada nunca sale de AWS.
 - Dura 198 días y ACM lo renueva solo 45 días antes de vencer, mientras exista el CNAME.
 - CloudFront solo acepta certificados de us-east-1; en us-east-2 los estáticos usan el dominio
