@@ -58,6 +58,8 @@ configurar MFA en el primer inicio de sesión.
 
 Pruebas automáticas: `python manage.py test` (14 pruebas: MFA, QR rotativo, flujo completo, API).
 
+Con Docker: `docker compose up --build` (app + PostgreSQL + nginx) → http://localhost:8000.
+
 ## Despliegue
 
 Ver `docs/GUIA_DESPLIEGUE.md`.

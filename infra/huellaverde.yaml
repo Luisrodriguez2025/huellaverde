@@ -311,9 +311,11 @@ Resources:
       Port: 80
       TargetType: instance
       HealthCheckPath: /health/
-      HealthCheckIntervalSeconds: 15
+      # Revisión cada 5 s; 2 fallos seguidos (~10 s) y el servidor sale de servicio.
+      HealthCheckIntervalSeconds: 5
+      HealthCheckTimeoutSeconds: 4
       HealthyThresholdCount: 2
-      UnhealthyThresholdCount: 3
+      UnhealthyThresholdCount: 2
       Matcher: {HttpCode: "200"}
       TargetGroupAttributes:
         - {Key: deregistration_delay.timeout_seconds, Value: "30"}

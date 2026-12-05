@@ -125,7 +125,7 @@ Te da tres valores aleatorios (solo letras y números). Guárdalos en un lugar s
    base de datos. Cada capa solo acepta tráfico de la anterior. No hay puerto SSH abierto.
 3. **RDS PostgreSQL** en subred privada, cifrado, con respaldo automático diario (7 días) que permite
    restaurar a cualquier segundo de esa ventana.
-4. **Application Load Balancer** con revisión de salud a `/health/` cada 15 s.
+4. **Application Load Balancer** con revisión de salud a `/health/` cada 5 s.
 5. **AWS WAF** con 6 reglas (ver sección 7).
 6. **CloudFront** con 4 comportamientos de caché.
 7. **Launch Template + Auto Scaling Group**: cada servidor instala Python, clona el repositorio,
@@ -273,3 +273,104 @@ El autoescalado reemplaza los servidores uno por uno con el código nuevo, sin a
 | Falla `Certificate` (se queda esperando) | Los NS del dominio aún no apuntan a Route 53 | Esperar la propagación; verificar con `nslookup -type=NS tudominio.xyz` |
 | 400 Bad Request | Host no permitido | Revisar `DJANGO_ALLOWED_HOSTS` en `/opt/huellaverde/env` |
 | 403 al entrar por la URL de CloudFront | `OriginSecret` distinto | Actualizar el stack con el mismo valor |
+
+---
+
+## 13. Cuentas para entrar al sitio
+
+| Usuario | Rol | Qué ve | Segundo factor |
+|---|---|---|---|
+| `estudiante1` … `estudiante24` | Voluntario (usuario normal) | Mapa, inscripción, mis horas, certificados | No (opcional) |
+| `ong.costa`, `ong.bosques`, `ong.recicla` | ONG | Crear actividades, QR, validar horas | Sí, obligatorio |
+| `coord.ujmd` | Coordinador | Horas de sus estudiantes, CSV, token de API | Sí, obligatorio |
+| `admin` | Administrador | Panel de impacto y `/admin/` de Django | Sí, obligatorio |
+
+La contraseña de todos es la variable `DEMO` que se generó al desplegar. En CloudShell:
+
+```bash
+grep DEMO ~/secretos.env
+```
+
+También pueden crear un estudiante nuevo con **Soy estudiante** en la página de inicio.
+
+La primera vez que entran con `admin`, una ONG o el coordinador, el sitio muestra un QR. Escanéenlo con
+Google Authenticator o Microsoft Authenticator en el celular de quien vaya a presentar y escriban el
+código. Desde entonces cada inicio de sesión pide contraseña + código de 6 dígitos.
+
+**Si alguien pierde el celular:** desde una sesión de administrador en `/admin/` → Usuarios → editar →
+desmarcar *MFA activo*; la próxima vez el sitio pedirá configurarlo de nuevo.
+
+---
+
+## 14. Prueba de redundancia: apagar un servidor
+
+Lo que pasa cuando un servidor se apaga:
+
+1. **El balanceador** deja de mandarle tráfico cuando falla 2 revisiones de salud seguidas
+   (revisa `/health/` cada 5 s, así que tarda unos 10 s).
+2. **El grupo de autoescalado** (no el balanceador) ve que hay menos servidores sanos que el mínimo
+   (2), termina el apagado y **lanza uno nuevo**, en la misma zona si puede.
+3. El servidor nuevo descarga el código de GitHub, se prepara y entra al balanceador (unos 5 min).
+   Mientras tanto el sitio sigue funcionando con el servidor de la otra zona.
+
+**Cómo hacerlo en la defensa:**
+
+```bash
+# Terminal 1 (CloudShell): ver en vivo qué servidor responde
+while true; do curl -s -o /dev/null -w "%{http_code} " https://www.huellaverde.atwppt.xyz/health/; \
+  curl -s -D - -o /dev/null https://www.huellaverde.atwppt.xyz/health/ | grep -i x-served-by; sleep 1; done
+```
+
+Luego, en la consola: **EC2 → Instancias → elegir una `huellaverde-web` → Estado de la instancia →
+Detener** (o **Terminar**). En **EC2 → Grupos de Auto Scaling → huellaverde-asg → Actividad** se ve
+cómo se lanza el reemplazo.
+
+**Resultado medido el 4 de diciembre de 2026, 22:54 hora de El Salvador (antes del ajuste a 5 s):** se detuvo `i-01ace840…`
+(us-east-2a). Durante ~45 s algunas peticiones que iban a ese servidor fallaron (502) mientras el
+balanceador lo detectaba; después todo el tráfico lo atendió el servidor de us-east-2b sin errores. A
+los ~110 s el autoescalado lanzó el reemplazo en us-east-2a y a los **3 min 28 s** el servidor nuevo
+(`i-0922d05e…`) ya atendía tráfico: otra vez dos servidores en dos zonas. En total fallaron 5 de 95
+peticiones del monitor, todas en los primeros 45 s. Para acortar esa ventana se bajó la
+revisión de salud a 5 s con 2 fallos (≈10 s).
+
+> Por qué hay unos segundos de errores: apagar de golpe corta las conexiones que ese servidor estaba
+> atendiendo, y el balanceador necesita unas revisiones para estar seguro de que el servidor cayó (no
+> lo saca por un solo fallo para no reaccionar a una lentitud momentánea). Un retiro *ordenado* (por
+> ejemplo, el reemplazo durante una actualización) no produce errores, porque el balanceador primero
+> deja de enviarle tráfico y espera 30 s a que terminen las peticiones en curso.
+
+---
+
+## 15. ¿Y dos balanceadores?
+
+Un Application Load Balancer **ya es redundante por dentro**: AWS lo ejecuta en varios nodos, uno por
+zona de disponibilidad (en nuestro caso us-east-2a y us-east-2b), y si un nodo falla lo reemplaza
+solo. Por eso, dentro de una misma región, poner un segundo balanceador no agrega disponibilidad real:
+compartirían la misma región y el mismo grupo de servidores.
+
+Donde sí tiene sentido un segundo balanceador es en **otra región**: un segundo stack completo (por
+ejemplo en us-west-2) y Route 53 con **registros de conmutación por error (failover)** y una revisión
+de salud. Si la región principal cae, Route 53 manda a los usuarios a la otra. Eso duplica casi todo el
+costo y nuestra cuenta (plan gratuito) está limitada a una sola región, así que queda como mejora
+documentada en el plan de recuperación.
+
+---
+
+## 16. Docker
+
+**Git y Docker son cosas distintas y se complementan:**
+
+- **Git / GitHub** = *control de versiones* (requisito de la materia): guarda la historia del código.
+- **Docker** = *empaquetar* la aplicación con todo lo que necesita en una imagen que corre igual en
+  cualquier máquina.
+
+El proyecto incluye `Dockerfile` y `docker-compose.yml`:
+
+```bash
+docker compose up --build              # app + PostgreSQL + nginx → http://localhost:8000
+docker compose up --build --scale web=3   # tres réplicas de la app balanceadas por nginx
+```
+
+En AWS desplegamos directamente en EC2 (IaaS) con nginx + gunicorn porque es lo que pide la materia y
+lo más fácil de explicar. Con la imagen de Docker, los siguientes pasos naturales serían guardarla en
+Amazon ECR y ejecutarla en las mismas EC2 (`docker run`) o en Amazon ECS.
