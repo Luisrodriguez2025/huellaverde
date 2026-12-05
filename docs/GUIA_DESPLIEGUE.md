@@ -374,3 +374,46 @@ docker compose up --build --scale web=3   # tres réplicas de la app balanceadas
 En AWS desplegamos directamente en EC2 (IaaS) con nginx + gunicorn porque es lo que pide la materia y
 lo más fácil de explicar. Con la imagen de Docker, los siguientes pasos naturales serían guardarla en
 Amazon ECR y ejecutarla en las mismas EC2 (`docker run`) o en Amazon ECS.
+
+---
+
+## 17. Caché en memoria por bloques (Amazon ElastiCache)
+
+La plantilla crea un nodo **ElastiCache Valkey** (`cache.t3.micro`, cifrado en tránsito y en
+reposo) en las subredes privadas; solo acepta conexiones del grupo de seguridad de los servidores
+web. Cada servidor recibe `REDIS_URL=rediss://…` en `/opt/huellaverde/env`.
+
+Qué se guarda (ver `voluntariado/cache_bloques.py`):
+
+| Bloque | Dónde | Se invalida cuando |
+|---|---|---|
+| Portada con el QR de muestra | Inicio | cada hora |
+| Franja de impacto, tabla por ODS | Inicio e Impacto | cambia una actividad, inscripción, resultado o certificado |
+| Puntos del mapa (resultado de consulta) | Actividades | igual |
+| Tarjetas de actividades (HTML) | Inicio y Actividades | igual |
+| Sesiones (`cached_db`) | Todas | al cerrar sesión |
+
+No se guarda la página completa: la barra de navegación (usuario, token CSRF) y el pie (servidor
+que respondió) se arman en cada visita.
+
+Demostración:
+
+```bash
+curl -sI https://www.huellaverde.atwppt.xyz/ | grep -iE "x-db-queries|server-timing"   # 1.ª vez: ~23
+curl -sI https://www.huellaverde.atwppt.xyz/ | grep -iE "x-db-queries|server-timing"   # luego: 0
+```
+
+Si ElastiCache no responde (tiempo máximo 0.5 s), Django ignora el error y arma la página desde
+la base de datos: el sitio sigue funcionando, solo más lento. Para desactivarla:
+`EnableCache=false` en el stack.
+
+## 18. Certificado HTTPS (AWS Certificate Manager)
+
+- Certificado público para `atwppt.xyz` y `*.atwppt.xyz`, creado por la plantilla, validado por
+  DNS (CloudFormation escribe el CNAME de validación en Route 53).
+- Está en el listener 443 del balanceador; la clave privada nunca sale de AWS.
+- Dura 198 días y ACM lo renueva solo 45 días antes de vencer, mientras exista el CNAME.
+- CloudFront solo acepta certificados de us-east-1; en us-east-2 los estáticos usan el dominio
+  `*.cloudfront.net`.
+- Verificarlo:
+  `echo | openssl s_client -connect www.huellaverde.atwppt.xyz:443 -servername www.huellaverde.atwppt.xyz 2>/dev/null | openssl x509 -noout -issuer -subject -dates`
