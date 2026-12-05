@@ -8,7 +8,9 @@ class RegistroVoluntarioForm(UserCreationForm):
     first_name = forms.CharField(label="Nombres", max_length=150)
     last_name = forms.CharField(label="Apellidos", max_length=150)
     email = forms.EmailField(label="Correo electrónico")
-    universidad = forms.ModelChoiceField(queryset=Universidad.objects.all(), required=False)
+    universidad = forms.ModelChoiceField(
+        queryset=Universidad.objects.filter(verificada=True), required=False, empty_label="Elige tu universidad"
+    )
     carnet = forms.CharField(label="Carné estudiantil", max_length=30, required=False)
 
     class Meta(UserCreationForm.Meta):
@@ -19,6 +21,8 @@ class RegistroVoluntarioForm(UserCreationForm):
         super().__init__(*args, **kwargs)
         for nombre, campo in self.fields.items():
             campo.widget.attrs["class"] = "form-select" if nombre == "universidad" else "form-control"
+        # En la lista se ve el nombre completo y las siglas: "Universidad Don Bosco (UDB)".
+        self.fields["universidad"].label_from_instance = lambda u: f"{u.nombre} ({u.siglas})"
 
     def save(self, commit=True):
         user = super().save(commit=False)
