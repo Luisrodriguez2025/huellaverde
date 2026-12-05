@@ -1,18 +1,22 @@
-{% extends "base.html" %}{% load humanize %}
+{% extends "base.html" %}{% load humanize cache %}
 {% block titulo %}Impacto ambiental{% endblock %}
 {% block contenido %}
-<h1 class="h3">Impacto ambiental acumulado</h1>
-<p class="text-muted">Datos registrados por las ONG al cerrar cada actividad. También disponibles en la API: <code>/api/v1/impacto/</code></p>
+<h1 class="mb-2">Impacto ambiental acumulado</h1>
+<p class="text-muted mb-4">Lo registran las ONG al cerrar cada actividad. Los mismos datos están en la API pública <code>/api/v1/impacto/</code>.</p>
+{% cache 600 impacto_indicadores CACHE_VERSION %}
 {% include "voluntariado/_kpis.html" %}
-<div class="row g-3 mt-1">
-  <div class="col-6 col-lg-3"><div class="kpi"><div class="valor">{{ impacto.reciclable_kg|floatformat:0|intcomma }} kg</div><div class="etiqueta">material reciclable recuperado</div></div></div>
-  <div class="col-6 col-lg-3"><div class="kpi"><div class="valor">{{ impacto.metros_limpios|intcomma }} m</div><div class="etiqueta">de costa y riberas limpias</div></div></div>
-  <div class="col-6 col-lg-3"><div class="kpi"><div class="valor">{{ impacto.actividades_realizadas }}</div><div class="etiqueta">actividades realizadas</div></div></div>
-  <div class="col-6 col-lg-3"><div class="kpi"><div class="valor">{{ impacto.certificados }}</div><div class="etiqueta">certificados emitidos</div></div></div>
-</div>
-<h2 class="h5 mt-4">Por tipo de actividad y ODS</h2>
-<div class="table-responsive"><table class="table bg-white align-middle">
-  <thead><tr><th>Tipo</th><th>ODS</th><th class="text-end">Actividades</th><th class="text-end">Voluntarios</th><th class="text-end">Horas</th></tr></thead>
-  <tbody>{% for t in impacto.por_tipo %}<tr><td>{{ t.nombre }}</td><td><span class="badge badge-ods">{{ t.ods }}</span></td><td class="text-end">{{ t.actividades }}</td><td class="text-end">{{ t.voluntarios }}</td><td class="text-end">{{ t.horas|floatformat:0|intcomma }}</td></tr>{% endfor %}</tbody>
+<section class="franja-impacto secundaria mt-3" aria-label="Otros indicadores">
+  <div><div class="valor">{{ impacto.reciclable_kg|floatformat:0|intcomma }}<small>kg</small></div><div class="etiqueta">de material reciclable recuperado</div></div>
+  <div><div class="valor">{{ impacto.metros_limpios|intcomma }}<small>m</small></div><div class="etiqueta">de costa y riberas limpias</div></div>
+  <div><div class="valor">{{ impacto.actividades_realizadas }}</div><div class="etiqueta">actividades realizadas</div></div>
+  <div><div class="valor">{{ impacto.certificados }}</div><div class="etiqueta">certificados emitidos</div></div>
+</section>
+{% endcache %}
+<h2 class="h3 mt-5 mb-3">Por tipo de actividad y ODS</h2>
+{% cache 600 impacto_tabla CACHE_VERSION %}
+<div class="tabla-envoltura table-responsive"><table class="table align-middle">
+  <thead><tr><th>Tipo</th><th>ODS al que aporta</th><th class="text-end">Actividades</th><th class="text-end">Voluntarios</th><th class="text-end">Horas</th></tr></thead>
+  <tbody>{% for t in impacto.por_tipo %}<tr><td class="fw-semibold"><span class="leyenda-mapa d-inline"><span class="tipo-{{ t.tipo }}"></span></span>{{ t.nombre }}</td><td><span class="badge badge-ods">{{ t.ods }}</span></td><td class="text-end">{{ t.actividades }}</td><td class="text-end">{{ t.voluntarios }}</td><td class="text-end fw-semibold">{{ t.horas|floatformat:0|intcomma }}</td></tr>{% endfor %}</tbody>
 </table></div>
+{% endcache %}
 {% endblock %}

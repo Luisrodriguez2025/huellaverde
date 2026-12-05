@@ -103,6 +103,15 @@ Parameters:
     Default: "false"
     AllowedValues: ["true", "false"]
     Description: Plan diario de AWS Backup usando LabRole. Activelo si su cuenta lo permite.
+  EnableCache:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Crear Amazon ElastiCache (Valkey) como cache en memoria compartida por las instancias.
+  CacheNodeType:
+    Type: String
+    Default: cache.t3.micro
+    Description: Tamano del nodo de ElastiCache.
   AlarmEmail:
     Type: String
     Default: ""
@@ -132,6 +141,7 @@ Conditions:
   RegionalWAF: !And [!Condition UseWAF, !Condition Regional]
   EdgeWAF: !And [!Condition UseWAF, !Condition Edge]
   CreateBackupRole: !And [!Condition UseBackup, !Condition CreateIam]
+  UseCache: !Equals [!Ref EnableCache, "true"]
 
 Rules:
   DominioObligatorioFueraDeUsEast1:
@@ -255,6 +265,48 @@ Resources:
           ToPort: 5432
           SourceSecurityGroupId: !Ref AppSecurityGroup
       Tags: [{Key: Name, Value: huellaverde-sg-db}]
+
+  # ------------------------------------------- Cache en memoria (ElastiCache)
+  # Memoria RAM compartida por todas las instancias: resultados de consultas,
+  # bloques HTML de las paginas y sesiones. Igual que en la arquitectura de
+  # referencia de AWS para aplicaciones web (p. ej. Moodle en AWS).
+  CacheSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: UseCache
+    Properties:
+      GroupDescription: Cache - solo acepta conexiones de los servidores web
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 6379
+          ToPort: 6379
+          SourceSecurityGroupId: !Ref AppSecurityGroup
+      Tags: [{Key: Name, Value: huellaverde-sg-cache}]
+
+  CacheSubnetGroup:
+    Type: AWS::ElastiCache::SubnetGroup
+    Condition: UseCache
+    Properties:
+      Description: Subredes privadas para ElastiCache
+      SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+
+  Cache:
+    Type: AWS::ElastiCache::ReplicationGroup
+    Condition: UseCache
+    Properties:
+      ReplicationGroupId: huellaverde-cache
+      ReplicationGroupDescription: Cache en memoria de Huella Verde SV
+      Engine: valkey
+      EngineVersion: "8.0"
+      CacheNodeType: !Ref CacheNodeType
+      NumCacheClusters: 1
+      AutomaticFailoverEnabled: false
+      CacheSubnetGroupName: !Ref CacheSubnetGroup
+      SecurityGroupIds: [!Ref CacheSecurityGroup]
+      TransitEncryptionEnabled: true
+      AtRestEncryptionEnabled: true
+      Port: 6379
+      Tags: [{Key: Name, Value: huellaverde-cache}]
 
   # ------------------------------------------------------ Base de datos
   DBSubnetGroup:
@@ -668,6 +720,7 @@ Resources:
               STATIC_URL=${StaticUrl}
               DATABASE_URL=postgres://hvadmin:${DBPassword}@${Database.Endpoint.Address}:5432/huellaverde
               DEMO_PASSWORD=${DemoPassword}
+              REDIS_URL=${RedisUrl}
               INSTANCE_ID=$IID
               INSTANCE_AZ=$AZ
               EOF
@@ -730,6 +783,7 @@ Resources:
               StaticUrl: !If [Edge, /static/, !Sub "https://${CDN.DomainName}/static/"]
               DomainOrNone: !If [HasDomain, !Ref DomainName, localhost]
               OriginHost: !If [HasDomain, !Sub "origin.${DomainName}", localhost]
+              RedisUrl: !If [UseCache, !Sub "rediss://${Cache.PrimaryEndPoint.Address}:6379/0", ""]
 
   AutoScalingGroup:
     Type: AWS::AutoScaling::AutoScalingGroup
@@ -869,3 +923,7 @@ Outputs:
   WAF:
     Condition: UseWAF
     Value: !GetAtt WebACL.Arn
+  CacheEnMemoria:
+    Condition: UseCache
+    Description: Endpoint de Amazon ElastiCache (Valkey, TLS)
+    Value: !GetAtt Cache.PrimaryEndPoint.Address

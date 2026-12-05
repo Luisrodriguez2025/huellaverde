@@ -1,9 +1,14 @@
 {% extends "base.html" %}
 {% block titulo %}Registro de estudiante{% endblock %}
 {% block contenido %}
-<div class="row justify-content-center"><div class="col-lg-7">
-  <div class="card shadow-sm"><div class="card-body p-4">
-    <h1 class="h4 mb-3">Crea tu cuenta de voluntario</h1>
+<div class="acceso" style="max-width:1040px">
+  <div class="lado">
+    <i class="bi bi-people fs-1 mb-3"></i>
+    <h2>Tus horas sociales, en un solo lugar</h2>
+    <p>Con tu cuenta te inscribes en actividades, marcas asistencia con el QR y descargas certificados verificables.</p>
+  </div>
+  <div class="formulario">
+    <h1 class="h2 mb-4">Crea tu cuenta de estudiante</h1>
     <form method="post" novalidate>{% csrf_token %}
       {% for e in form.non_field_errors %}<div class="alert alert-danger">{{ e }}</div>{% endfor %}
       <div class="row g-3">
@@ -16,8 +21,8 @@
         {% endfor %}
       </div>
       <p class="form-text">La contraseña debe tener al menos 10 caracteres y no ser común.</p>
-      <button class="btn btn-hv mt-2 w-100">Crear cuenta</button>
+      <button class="btn btn-hv btn-lg mt-2 w-100">Crear cuenta</button>
     </form>
-  </div></div>
-</div></div>
+  </div>
+</div>
 {% endblock %}

@@ -1,4 +1,4 @@
-# Entorno completo en contenedores: la aplicación + PostgreSQL.
+# Entorno completo en contenedores: la aplicación + PostgreSQL + Valkey (caché en memoria).
 #   docker compose up --build        → http://localhost:8000
 #   docker compose up --scale web=3  → tres réplicas de la app (detrás de nginx)
 services:
@@ -15,6 +15,11 @@ services:
       interval: 5s
       retries: 10
 
+  # Caché en memoria (en AWS es Amazon ElastiCache con el mismo motor).
+  cache:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+
   web:
     build: .
     environment:
@@ -25,9 +30,12 @@ services:
       SITE_URL: http://localhost:8000
       INSTANCE_ID: contenedor
       INSTANCE_AZ: docker
+      REDIS_URL: redis://cache:6379/0
     depends_on:
       db:
         condition: service_healthy
+      cache:
+        condition: service_started
     restart: unless-stopped
 
   # Balanceador local: reparte entre las réplicas de "web" (como el ALB en AWS).

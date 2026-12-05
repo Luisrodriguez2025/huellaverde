@@ -1,7 +1,7 @@
 {% load humanize %}
-<div class="row g-3">
-  <div class="col-6 col-lg-3"><div class="kpi"><div class="valor">{{ impacto.voluntarios|intcomma }}</div><div class="etiqueta"><i class="bi bi-people"></i> voluntarios con horas validadas</div></div></div>
-  <div class="col-6 col-lg-3"><div class="kpi"><div class="valor">{{ impacto.horas_validadas|floatformat:0|intcomma }}</div><div class="etiqueta"><i class="bi bi-clock-history"></i> horas sociales verificadas</div></div></div>
-  <div class="col-6 col-lg-3"><div class="kpi"><div class="valor">{{ impacto.basura_kg|floatformat:0|intcomma }} kg</div><div class="etiqueta"><i class="bi bi-trash3"></i> de basura retirada</div></div></div>
-  <div class="col-6 col-lg-3"><div class="kpi"><div class="valor">{{ impacto.arboles|intcomma }}</div><div class="etiqueta"><i class="bi bi-tree"></i> árboles plantados</div></div></div>
-</div>
+<section class="franja-impacto" aria-label="Impacto acumulado">
+  <div><div class="valor">{{ impacto.voluntarios|intcomma }}</div><div class="etiqueta">voluntarios con horas validadas</div></div>
+  <div><div class="valor">{{ impacto.horas_validadas|floatformat:0|intcomma }}</div><div class="etiqueta">horas sociales verificadas</div></div>
+  <div><div class="valor">{{ impacto.basura_kg|floatformat:0|intcomma }}<small>kg</small></div><div class="etiqueta">de basura retirada</div></div>
+  <div><div class="valor">{{ impacto.arboles|intcomma }}</div><div class="etiqueta">árboles plantados</div></div>
+</section>

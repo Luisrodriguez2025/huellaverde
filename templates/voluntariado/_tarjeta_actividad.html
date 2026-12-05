@@ -1,9 +1,13 @@
-<div class="card card-actividad h-100"><div class="card-body d-flex flex-column">
-  <div class="d-flex justify-content-between align-items-start mb-2">
-    <span class="badge badge-ods">{{ a.get_tipo_display }}</span>
-    <span class="small text-muted">{{ a.horas }} h</span>
+<article class="tarjeta-act tipo-{{ a.tipo }}">
+  <div class="fecha" aria-hidden="true">
+    <span class="dia">{{ a.inicio|date:"j" }}</span><span class="mes">{{ a.inicio|date:"M" }}</span>
+    <i class="bi {% if a.tipo == 'playa' %}bi-water{% elif a.tipo == 'reforestacion' %}bi-tree{% elif a.tipo == 'reciclaje' %}bi-recycle{% elif a.tipo == 'rio' %}bi-droplet{% else %}bi-book{% endif %}"></i>
   </div>
-  <h3 class="h6 mb-1"><a class="stretched-link text-decoration-none text-dark" href="{{ a.get_absolute_url }}">{{ a.titulo }}</a></h3>
-  <div class="small text-muted mb-2">{{ a.organizacion.nombre }}</div>
-  <div class="small mt-auto"><i class="bi bi-calendar-event"></i> {{ a.inicio|date:"D j M, H:i" }}<br><i class="bi bi-geo-alt"></i> {{ a.lugar }}</div>
-</div></div>
+  <div class="cuerpo">
+    <span class="horas">{{ a.horas|floatformat:"-1" }} h</span>
+    <span class="tipo">{{ a.get_tipo_display }}</span>
+    <h3><a class="stretched-link" href="{{ a.get_absolute_url }}">{{ a.titulo }}</a></h3>
+    <span class="small text-muted">{{ a.organizacion.nombre }}</span>
+    <span class="meta"><i class="bi bi-clock"></i> {{ a.inicio|date:"l, H:i" }}<br><i class="bi bi-geo-alt"></i> {{ a.lugar }}</span>
+  </div>
+</article>

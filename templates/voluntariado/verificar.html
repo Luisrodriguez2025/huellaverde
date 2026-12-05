@@ -2,7 +2,7 @@
 {% block titulo %}Verificar certificado{% endblock %}
 {% block contenido %}
 <div class="row justify-content-center"><div class="col-lg-7">
-  <h1 class="h3">Verificar un certificado</h1>
+  <h1 class="mb-2">Verificar un certificado</h1>
   <p class="text-muted">Cualquier universidad o empleador puede comprobar que un certificado de Huella Verde SV es auténtico.</p>
   <form class="input-group mb-4" method="get" action="{% url 'voluntariado:verificar' %}">
     <input class="form-control form-control-lg text-uppercase" name="codigo" placeholder="HV-XXXX-XXXX" value="{{ codigo|default:'' }}" required>
@@ -11,7 +11,7 @@
   {% if codigo %}
     {% if cert %}
     <div class="sello p-4">
-      <h2 class="h5 text-hv"><i class="bi bi-patch-check-fill"></i> Certificado válido</h2>
+      <h2 class="h4"><i class="bi bi-patch-check-fill"></i> Certificado válido</h2>
       <dl class="row mb-0">
         <dt class="col-sm-4">Código</dt><dd class="col-sm-8"><code>{{ cert.codigo }}</code></dd>
         <dt class="col-sm-4">Voluntario</dt><dd class="col-sm-8">{{ cert.inscripcion.voluntario.get_full_name }}</dd>

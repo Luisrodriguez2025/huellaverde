@@ -212,3 +212,45 @@ class DocumentacionAPISoloAdminTests(Base):
         self.assertEqual(self.client.get("/api/docs/").status_code, 200)
         self.assertEqual(self.client.get("/api/schema/").status_code, 200)
         self.assertContains(self.client.get("/"), "/api/docs/")
+
+
+class CachePorBloquesTests(Base):
+    """La segunda visita se arma desde la caché en memoria, sin tocar la BD,
+    y un cambio en los datos invalida los bloques al instante."""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+        cache.clear()
+
+    def test_segunda_visita_sin_consultas_sql(self):
+        from django.core.cache import cache
+        for nombre in ("voluntariado:inicio", "voluntariado:impacto", "voluntariado:actividades"):
+            cache.clear()
+            url = reverse(nombre)
+            primera = self.client.get(url)
+            self.assertGreater(int(primera["X-DB-Queries"]), 0, nombre)
+            with self.assertNumQueries(0):
+                segunda = self.client.get(url)
+            self.assertEqual(segunda["X-DB-Queries"], "0")
+            self.assertIn("Server-Timing", segunda)
+
+    def test_cambio_de_datos_invalida_los_bloques(self):
+        url = reverse("voluntariado:actividades")
+        self.assertContains(self.client.get(url), "Limpieza")
+        self.act.titulo = "Reforestación en El Imposible"
+        self.act.save()  # la señal sube la versión de la caché
+        r = self.client.get(url)
+        self.assertContains(r, "Reforestación en El Imposible")
+        self.assertGreater(int(r["X-DB-Queries"]), 0)
+
+    def test_la_pagina_completa_no_se_cachea(self):
+        # El bloque de actividades está en caché, pero la barra de navegación
+        # cambia según quién visita: no se mezclan datos entre usuarios.
+        url = reverse("voluntariado:inicio")
+        self.client.get(url)
+        self.client.post(reverse("cuentas:login"), {"username": "est", "password": CLAVE})
+        r = self.client.get(url)
+        self.assertContains(r, "Ana")
+        self.client.logout()
+        self.assertNotContains(self.client.get(url), "Ana")

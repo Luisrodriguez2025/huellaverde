@@ -1,19 +1,22 @@
-"""Indicadores de impacto ambiental, calculados una vez y guardados en caché."""
-from django.core.cache import cache
+"""Indicadores de impacto ambiental, calculados una vez y guardados en caché.
+
+Son ~20 consultas de agregación (SUM, COUNT DISTINCT). Se calculan una vez,
+se guardan en ElastiCache y las siguientes visitas, en cualquier instancia,
+las leen de memoria. Se recalculan solo cuando cambian los datos (versión).
+"""
 from django.db.models import Count, Sum
 
+from . import cache_bloques
 from .models import Actividad, Inscripcion, ODS_POR_TIPO, ResultadoImpacto, TipoActividad
-
-CLAVE = "impacto:resumen:v1"
-DURACION = 120  # segundos
 
 
 def resumen(usar_cache=True):
     if usar_cache:
-        datos = cache.get(CLAVE)
-        if datos is not None:
-            return datos
+        return cache_bloques.obtener("impacto", _calcular)
+    return _calcular()
 
+
+def _calcular():
     r = ResultadoImpacto.objects.aggregate(
         basura=Sum("basura_kg"), reciclable=Sum("reciclable_kg"), arboles=Sum("arboles"), metros=Sum("metros_limpios")
     )
@@ -44,9 +47,8 @@ def resumen(usar_cache=True):
         "organizaciones": Actividad.objects.values("organizacion").annotate(n=Count("id")).count(),
         "por_tipo": por_tipo,
     }
-    cache.set(CLAVE, datos, DURACION)
     return datos
 
 
 def invalidar():
-    cache.delete(CLAVE)
+    cache_bloques.invalidar()

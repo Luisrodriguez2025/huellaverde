@@ -1,33 +1,39 @@
-{% extends "base.html" %}{% load static %}
+{% extends "base.html" %}{% load static cache %}
 {% block titulo %}Actividades{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'vendor/leaflet/leaflet.css' %}">{% endblock %}
 {% block contenido %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-  <h1 class="h3 mb-0">Actividades abiertas</h1>
-  <form class="d-flex gap-2" method="get">
-    <select name="tipo" class="form-select" onchange="this.form.submit()">
-      <option value="">Todos los tipos</option>
-      {% for v, n in tipos %}<option value="{{ v }}" {% if v == tipo %}selected{% endif %}>{{ n }}</option>{% endfor %}
-    </select>
-  </form>
+<div class="mb-4">
+  <h1 class="mb-2">Actividades abiertas</h1>
+  <p class="text-muted mb-3">Toca un punto del mapa o una tarjeta para ver los detalles e inscribirte.</p>
+  <nav class="filtros" aria-label="Filtrar por tipo">
+    <a href="{% url 'voluntariado:actividades' %}" class="{% if not tipo %}activo{% endif %}">Todas</a>
+    {% for v, n in tipos %}<a href="?tipo={{ v }}" class="{% if v == tipo %}activo{% endif %}">{{ n }}</a>{% endfor %}
+  </nav>
 </div>
-<div id="mapa" class="mb-4 border"></div>
+<div id="mapa" class="mb-2" role="region" aria-label="Mapa de actividades"></div>
+<div class="leyenda-mapa mb-4">
+  {% for v, n in tipos %}<span class="tipo-{{ v }}">{{ n }}</span>{% endfor %}
+</div>
+{% cache 600 lista_actividades CACHE_VERSION tipo %}
 <div class="row g-3">
   {% for a in actividades %}
-  <div class="col-md-6 col-lg-4">{% include "voluntariado/_tarjeta_actividad.html" %}
-  </div>
-  {% empty %}<p class="text-muted">No hay actividades de este tipo por ahora.</p>{% endfor %}
+  <div class="col-md-6 col-xl-4">{% include "voluntariado/_tarjeta_actividad.html" %}</div>
+  {% empty %}<p class="text-muted">No hay actividades de este tipo por ahora. Prueba con <a href="{% url 'voluntariado:actividades' %}">todas</a>.</p>{% endfor %}
 </div>
+{% endcache %}
 {{ puntos|json_script:"puntos" }}
 {% endblock %}
 {% block scripts %}
 {% include "voluntariado/_leaflet.html" %}
 <script>
-const mapa = L.map('mapa').setView([13.75, -88.95], 8);
+const mapa = L.map('mapa', {scrollWheelZoom: false}).setView([13.75, -88.95], 8);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '&copy; OpenStreetMap'}).addTo(mapa);
+const colores = {playa: '#0e6e8c', reforestacion: '#2f7a3e', reciclaje: '#b7791f', rio: '#17837f', educacion: '#c9437d'};
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 JSON.parse(document.getElementById('puntos').textContent).forEach(p => {
-  L.marker([p.lat, p.lng]).addTo(mapa).bindPopup(`<strong>${esc(p.titulo)}</strong><br>${esc(p.tipo)} · ${esc(p.fecha)}<br><a href="${p.url}">Ver e inscribirme</a>`);
+  L.circleMarker([p.lat, p.lng], {radius: 9, color: '#fff', weight: 2, fillColor: colores[p.clave] || '#0f4c3a', fillOpacity: .95})
+    .addTo(mapa)
+    .bindPopup(`<strong>${esc(p.titulo)}</strong><br>${esc(p.tipo)} · ${esc(p.fecha)}<br><a href="${p.url}">Ver e inscribirme</a>`);
 });
 </script>
 {% endblock %}

@@ -18,7 +18,7 @@ from django.views.decorators.http import require_POST
 from cuentas.models import Rol, Usuario
 from cuentas.views import qr_svg
 
-from . import impacto, qr_rotativo
+from . import cache_bloques, impacto, qr_rotativo
 from .certificados import generar_pdf
 from .forms import ActividadForm, ResultadoForm
 from .models import Actividad, Certificado, Inscripcion, ResultadoImpacto, TipoActividad, distancia_metros
@@ -55,26 +55,44 @@ def health(request):
 def inicio(request):
     proximas = (
         Actividad.objects.filter(estado=Actividad.Estado.PUBLICADA, fin__gte=timezone.now())
-        .select_related("organizacion")[:3]
+        .select_related("organizacion")[:4]
     )
-    return render(request, "voluntariado/inicio.html", {"proximas": proximas, "impacto": impacto.resumen()})
+    # Se pasan consultas "perezosas" (queryset y función): solo se ejecutan si
+    # el bloque no está en caché. Con la caché caliente, la página no toca la BD.
+    return render(
+        request,
+        "voluntariado/inicio.html",
+        {
+            "proximas": proximas,
+            "impacto": impacto.resumen,
+            "qr_muestra": lambda: qr_svg(settings.SITE_URL + reverse("voluntariado:verificar")),
+        },
+    )
 
 
 def actividades(request):
+    tipo = request.GET.get("tipo") or ""
+    if tipo not in TipoActividad.values:
+        tipo = ""
     qs = Actividad.objects.filter(estado=Actividad.Estado.PUBLICADA, fin__gte=timezone.now()).select_related(
         "organizacion"
     ).annotate(n_inscritos=Count("inscripciones", filter=Q(inscripciones__cancelada=False)))
-    tipo = request.GET.get("tipo")
     if tipo:
         qs = qs.filter(tipo=tipo)
-    puntos = [
-        {
-            "id": a.pk, "titulo": a.titulo, "lat": a.latitud, "lng": a.longitud,
-            "tipo": a.get_tipo_display(), "url": a.get_absolute_url(),
-            "fecha": timezone.localtime(a.inicio).strftime("%d/%m/%Y %H:%M"),
-        }
-        for a in qs
-    ]
+
+    def calcular_puntos():
+        return [
+            {
+                "id": a.pk, "titulo": a.titulo, "lat": a.latitud, "lng": a.longitud,
+                "tipo": a.get_tipo_display(), "clave": a.tipo, "url": a.get_absolute_url(),
+                "fecha": timezone.localtime(a.inicio).strftime("%d/%m/%Y %H:%M"),
+            }
+            for a in qs
+        ]
+
+    # Caché de resultado de consulta: los puntos del mapa se guardan en memoria
+    # por tipo de actividad; la lista de tarjetas se guarda como bloque HTML.
+    puntos = cache_bloques.obtener("mapa", calcular_puntos, tipo or "todos")
     return render(
         request,
         "voluntariado/actividades.html",
@@ -101,7 +119,7 @@ def actividad(request, pk):
 def pagina_impacto(request):
     # cache_control(public, max_age=60) permite que CloudFront guarde esta
     # página 60 s en el borde: miles de visitas, una sola consulta a la BD.
-    return render(request, "voluntariado/impacto.html", {"impacto": impacto.resumen()})
+    return render(request, "voluntariado/impacto.html", {"impacto": impacto.resumen})
 
 
 def verificar(request):

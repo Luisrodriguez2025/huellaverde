@@ -1,18 +1,23 @@
 {% extends "base.html" %}
 {% block titulo %}Entrar{% endblock %}
 {% block contenido %}
-<div class="row justify-content-center"><div class="col-md-5">
-  <div class="card shadow-sm"><div class="card-body p-4">
-    <h1 class="h4 mb-3">Iniciar sesión</h1>
+<div class="acceso">
+  <div class="lado">
+    <i class="bi bi-tree fs-1 mb-3"></i>
+    <h2>Bienvenido de vuelta</h2>
+    <p>Revisa tus horas, tus inscripciones y descarga tus certificados.</p>
+  </div>
+  <div class="formulario">
+    <h1 class="h2 mb-4">Iniciar sesión</h1>
     <form method="post">{% csrf_token %}
       <input type="hidden" name="next" value="{{ next }}">
-      {% if form.non_field_errors %}<div class="alert alert-danger">Usuario o contraseña incorrectos.</div>{% endif %}
-      <div class="mb-3"><label class="form-label" for="id_username">Usuario</label><input class="form-control" name="username" id="id_username" required autofocus></div>
-      <div class="mb-3"><label class="form-label" for="id_password">Contraseña</label><input class="form-control" type="password" name="password" id="id_password" required></div>
-      <button class="btn btn-hv w-100">Continuar</button>
+      {% if form.non_field_errors %}<div class="alert alert-danger">El usuario o la contraseña no coinciden. Revisa mayúsculas y vuelve a intentarlo.</div>{% endif %}
+      <div class="mb-3"><label class="form-label" for="id_username">Usuario</label><input class="form-control" name="username" id="id_username" autocomplete="username" required autofocus></div>
+      <div class="mb-4"><label class="form-label" for="id_password">Contraseña</label><input class="form-control" type="password" name="password" id="id_password" autocomplete="current-password" required></div>
+      <button class="btn btn-hv btn-lg w-100">Entrar</button>
     </form>
-    <p class="small text-muted mt-3 mb-0"><i class="bi bi-shield-check"></i> ONG, coordinadores y administradores confirman su identidad con un segundo factor (MFA).</p>
-    <hr><p class="mb-0 small">¿Eres estudiante y no tienes cuenta? <a href="{% url 'cuentas:registro' %}">Regístrate</a></p>
-  </div></div>
-</div></div>
+    <p class="small text-muted mt-3 mb-0"><i class="bi bi-shield-check"></i> ONG, coordinadores y administradores confirman su identidad con un código de su teléfono (MFA).</p>
+    <hr class="my-4"><p class="mb-0">¿Eres estudiante y aún no tienes cuenta? <a href="{% url 'cuentas:registro' %}">Crea tu cuenta</a></p>
+  </div>
+</div>
 {% endblock %}

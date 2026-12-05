@@ -52,6 +52,8 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    # Mide consultas SQL y tiempo de cada página (encabezados X-DB-Queries y Server-Timing).
+    "voluntariado.middleware.MedicionMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -91,16 +93,46 @@ DATABASES = {
     )
 }
 
-# Caché compartida entre todas las instancias. Usamos una tabla en la base de
-# datos para no pagar un servicio extra (ElastiCache); en el documento se
-# explica cómo cambiarla a Redis si el tráfico crece.
-CACHES = {
-    "default": {
-        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
-        "LOCATION": "cache_huellaverde",
-        "TIMEOUT": 300,
+# ---- Caché en memoria (Amazon ElastiCache) -------------------------------
+# En AWS, REDIS_URL apunta a ElastiCache (Valkey, compatible con Redis, con
+# cifrado en tránsito: rediss://). Es memoria RAM compartida por todas las
+# instancias: lo que calcula un servidor lo reutilizan los demás.
+# Si ElastiCache fallara, IGNORE_EXCEPTIONS hace que la caché "falle en
+# silencio": las páginas se arman consultando la BD (más lento, pero el
+# sitio sigue arriba). Sin REDIS_URL (local/Docker) se usa una tabla de la BD.
+REDIS_URL = os.environ.get("REDIS_URL", "")
+if REDIS_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django_redis.cache.RedisCache",
+            "LOCATION": REDIS_URL,
+            "TIMEOUT": 600,
+            "KEY_PREFIX": "hv",
+            "OPTIONS": {
+                "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "SOCKET_CONNECT_TIMEOUT": 0.5,
+                "SOCKET_TIMEOUT": 0.5,
+                "IGNORE_EXCEPTIONS": True,
+            },
+        }
     }
-}
+    DJANGO_REDIS_IGNORE_EXCEPTIONS = True
+    DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
+    # Sesiones: se leen de memoria y se escriben también en la BD (respaldo).
+    SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
+    CACHE_DESCRIPCION = "ElastiCache (Valkey)"
+elif "test" in sys.argv:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    CACHE_DESCRIPCION = "memoria local"
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+            "LOCATION": "cache_huellaverde",
+            "TIMEOUT": 600,
+        }
+    }
+    CACHE_DESCRIPCION = "tabla en la BD"
 
 AUTH_USER_MODEL = "cuentas.Usuario"
 AUTH_PASSWORD_VALIDATORS = [

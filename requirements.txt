@@ -9,3 +9,5 @@ whitenoise>=6.6
 pyotp>=2.9
 qrcode[pil]>=7.4
 reportlab>=4.0
+django-redis>=5.4
+redis>=5.0
