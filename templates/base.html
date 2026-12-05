@@ -29,7 +29,7 @@
       </ul>
       <ul class="navbar-nav align-items-lg-center gap-lg-1">
         {% if user.is_authenticated %}
-          <li class="nav-item"><a class="nav-link {% if vista == 'panel' %}activo{% endif %}" href="{% url 'voluntariado:panel' %}"><i class="bi bi-person-circle"></i> {{ user.first_name|default:user.username }} <span class="text-muted small">({{ user.get_rol_display }})</span></a></li>
+          <li class="nav-item"><a class="nav-link {% if vista == 'panel' %}activo{% endif %}" href="{% url 'voluntariado:panel' %}"><i class="bi bi-person-circle"></i> {{ user.first_name|default:user.username }} <span class="text-muted small ms-1">{{ user.get_rol_display }}</span></a></li>
           <li class="nav-item"><a class="nav-link" href="{% url 'cuentas:mfa_configurar' %}" title="Seguridad de la cuenta (MFA)" aria-label="Seguridad de la cuenta"><i class="bi bi-shield-lock"></i></a></li>
           <li class="nav-item">
             <form method="post" action="{% url 'cuentas:salir' %}">{% csrf_token %}<button class="btn btn-link nav-link">Salir</button></form>
